@@ -13,10 +13,15 @@ import {
   INITIAL_MOCK_INVENTORY_CHECKS,
   INITIAL_MOCK_JOBS,
   INITIAL_MOCK_PURCHASE_REQUESTS,
+  INITIAL_MOCK_REVISITS,
   INITIAL_MOCK_VISIT_REPORTS,
-  MOCK_REVISITS,
   MOCK_SLA_ALERTS,
 } from '@/src/services/mock/mockData';
+import {
+  assertValidRevisitScheduleRequest,
+  evaluateRevisitEligibility,
+  generateSyntheticRevisitSlots,
+} from '@/src/services/revisitScheduling';
 import { validateVisitReportInput } from '@/src/services/visitValidation';
 import type {
   ApplianceCategory,
@@ -28,6 +33,9 @@ import type {
   InventoryPart,
   ManagerDashboardSummary,
   PurchaseRequest,
+  RevisitSchedule,
+  ScheduleRevisitInput,
+  ScheduleRevisitResult,
   ServiceJob,
   ServiceJobDetail,
   SubmitVisitReportResult,
@@ -46,11 +54,14 @@ let inventoryChecksStore: Record<string, InventoryCheckSummary> = structuredClon
   INITIAL_MOCK_INVENTORY_CHECKS,
 );
 let purchaseRequestsStore: PurchaseRequest[] = structuredClone(INITIAL_MOCK_PURCHASE_REQUESTS);
+let revisitsStore: RevisitSchedule[] = structuredClone(INITIAL_MOCK_REVISITS);
 let auditLogsStore: AuditLogEntry[] = structuredClone(INITIAL_MOCK_AUDIT_LOGS);
 const inFlightPurchaseDecisions = new Set<string>();
+const inFlightRevisitSchedules = new Set<string>();
 
 let nextVisitSequence = 505;
 let nextPurchaseSequence = 9014;
+let nextRevisitSequence = 302;
 let nextQuoteSequence = 4501;
 let nextAuditSequence = 7010;
 
@@ -60,10 +71,13 @@ export function resetMockStore(): void {
   visitReportsStore = structuredClone(INITIAL_MOCK_VISIT_REPORTS);
   inventoryChecksStore = structuredClone(INITIAL_MOCK_INVENTORY_CHECKS);
   purchaseRequestsStore = structuredClone(INITIAL_MOCK_PURCHASE_REQUESTS);
+  revisitsStore = structuredClone(INITIAL_MOCK_REVISITS);
   auditLogsStore = structuredClone(INITIAL_MOCK_AUDIT_LOGS);
   inFlightPurchaseDecisions.clear();
+  inFlightRevisitSchedules.clear();
   nextVisitSequence = 505;
   nextPurchaseSequence = 9014;
+  nextRevisitSequence = 302;
   nextQuoteSequence = 4501;
   nextAuditSequence = 7010;
 }
@@ -107,6 +121,9 @@ function hydrateJob(job: ServiceJob): ServiceJob {
   const pendingPr = purchaseRequestsStore.find(
     (pr) => pr.jobId === job.id && pr.status === 'PENDING_APPROVAL',
   );
+  const confirmedRevisit = revisitsStore.find(
+    (revisit) => revisit.jobId === job.id && revisit.status === 'CONFIRMED',
+  );
   const hasOpenSlaAlert = MOCK_SLA_ALERTS.some(
     (alert) => alert.jobId === job.id && alert.status === 'OPEN',
   );
@@ -114,6 +131,7 @@ function hydrateJob(job: ServiceJob): ServiceJob {
   return {
     ...job,
     pendingPurchaseRequestId: pendingPr?.id,
+    confirmedRevisitWindow: confirmedRevisit?.proposedWindow,
     hasOpenSlaAlert,
   };
 }
@@ -151,7 +169,7 @@ function buildJobDetailSync(jobId: string): ServiceJobDetail {
     visitReports: visitReportsStore.filter((report) => report.jobId === jobId),
     latestInventoryCheck: inventoryChecksStore[jobId] ?? null,
     purchaseRequests: getHydratedPurchaseRequests().filter((request) => request.jobId === jobId),
-    revisit: MOCK_REVISITS.find((revisit) => revisit.jobId === jobId) ?? null,
+    revisit: revisitsStore.find((revisit) => revisit.jobId === jobId) ?? null,
     slaAlerts: MOCK_SLA_ALERTS.filter((alert) => alert.jobId === jobId),
     auditTrail: auditLogsStore.filter((entry) => entry.jobId === jobId),
   });
@@ -518,6 +536,144 @@ export const mockServices: FixFlowDataServices = {
         };
       } finally {
         inFlightPurchaseDecisions.delete(requestId);
+      }
+    },
+  },
+
+  revisits: {
+    async getAvailableSlots(jobId: string, options?: QueryOptions) {
+      await wait(100, options?.signal);
+      const job = getHydratedJobs().find((item) => item.id === jobId);
+      if (!job) {
+        throw new ApiError(
+          `Service job "${jobId}" was not found in the prototype dataset.`,
+          404,
+          'JOB_NOT_FOUND',
+        );
+      }
+
+      const jobPurchaseRequests = getHydratedPurchaseRequests().filter((pr) => pr.jobId === jobId);
+      const existingRevisit = revisitsStore.find((revisit) => revisit.jobId === jobId) ?? null;
+
+      const eligibility = evaluateRevisitEligibility({
+        job,
+        latestInventoryCheck: inventoryChecksStore[jobId] ?? null,
+        purchaseRequests: jobPurchaseRequests,
+        existingRevisit,
+      });
+
+      const slots = generateSyntheticRevisitSlots({
+        job,
+        existingRevisits: revisitsStore,
+      });
+
+      return clone({ eligibility, slots });
+    },
+
+    async scheduleRevisit(
+      jobId: string,
+      input: ScheduleRevisitInput,
+      options?: QueryOptions,
+    ): Promise<ScheduleRevisitResult> {
+      if (inFlightRevisitSchedules.has(jobId)) {
+        throw new ApiError(
+          `A revisit confirmation for ${jobId} is already in progress.`,
+          409,
+          'DUPLICATE_REVISIT_IN_PROGRESS',
+        );
+      }
+
+      inFlightRevisitSchedules.add(jobId);
+      try {
+        await wait(SIMULATED_LATENCY_MS, options?.signal);
+
+        const jobIndex = jobsStore.findIndex((item) => item.id === jobId);
+        if (jobIndex === -1) {
+          throw new ApiError(
+            `Service job "${jobId}" was not found in the prototype dataset.`,
+            404,
+            'JOB_NOT_FOUND',
+          );
+        }
+
+        const job = hydrateJob(jobsStore[jobIndex]);
+        const jobPurchaseRequests = getHydratedPurchaseRequests().filter(
+          (pr) => pr.jobId === jobId,
+        );
+        const existingRevisit = revisitsStore.find((revisit) => revisit.jobId === jobId) ?? null;
+
+        const eligibility = evaluateRevisitEligibility({
+          job,
+          latestInventoryCheck: inventoryChecksStore[jobId] ?? null,
+          purchaseRequests: jobPurchaseRequests,
+          existingRevisit,
+        });
+
+        const slots = generateSyntheticRevisitSlots({
+          job,
+          existingRevisits: revisitsStore,
+        });
+
+        const selectedSlot = assertValidRevisitScheduleRequest({
+          eligibility,
+          slots,
+          input,
+        });
+
+        const nowIso = new Date().toISOString();
+        const revisitId = `RV-${nextRevisitSequence++}`;
+        const trimmedNotes = input.notes?.trim() || undefined;
+
+        const createdRevisit: RevisitSchedule = {
+          id: revisitId,
+          jobId,
+          slotId: selectedSlot.id,
+          dateLabel: selectedSlot.dateLabel,
+          timeWindow: selectedSlot.timeWindow,
+          proposedWindow: selectedSlot.windowLabel,
+          technicianId: input.technicianId,
+          technicianName: input.technicianName,
+          status: 'CONFIRMED',
+          technicianConfirmed: true,
+          customerConfirmed: true,
+          customerConfirmationStatus: 'SYNTHETIC_CONFIRMED',
+          linkedPurchaseRequestId: eligibility.linkedPurchaseRequestId,
+          scheduledAtIso: nowIso,
+          updatedAtIso: nowIso,
+          notes: trimmedNotes,
+        };
+
+        revisitsStore = [createdRevisit, ...revisitsStore];
+
+        jobsStore[jobIndex] = {
+          ...jobsStore[jobIndex],
+          status: 'REVISIT_SCHEDULED',
+          scheduledSlot: selectedSlot.windowLabel,
+          updatedAtIso: nowIso,
+        };
+
+        const prSegment = eligibility.linkedPurchaseRequestId
+          ? ` (after approved ${eligibility.linkedPurchaseRequestId})`
+          : ' (required part available in stock)';
+
+        appendAuditEntry({
+          jobId,
+          purchaseRequestId: eligibility.linkedPurchaseRequestId,
+          timestampIso: nowIso,
+          actorName: input.technicianName,
+          actorRole: 'technician',
+          channel: 'TECHNICIAN_UI',
+          action: 'schedule_revisit',
+          outcome: 'SUCCESS',
+          summary: `Scheduled revisit ${revisitId} for ${selectedSlot.windowLabel}${prSegment}. Synthetic customer confirmation recorded in mock workflow (no external SMS/WhatsApp/email sent).`,
+        });
+
+        return {
+          revisit: clone(createdRevisit),
+          jobDetail: buildJobDetailSync(jobId),
+        };
+      } finally {
+        inFlightRevisitSchedules.delete(jobId);
       }
     },
   },

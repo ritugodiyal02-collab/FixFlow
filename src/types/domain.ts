@@ -69,6 +69,7 @@ export interface ServiceJob {
   slaDeadlineIso: string;
   updatedAtIso: string;
   pendingPurchaseRequestId?: string;
+  confirmedRevisitWindow?: string;
   hasOpenSlaAlert: boolean;
 }
 
@@ -225,15 +226,64 @@ export interface SubmitVisitReportResult {
   jobDetail: ServiceJobDetail;
 }
 
+export type CustomerConfirmationStatus = 'SYNTHETIC_CONFIRMED' | 'PENDING';
+
+export interface RevisitSlot {
+  id: string;
+  dateLabel: string;
+  timeWindow: string;
+  windowLabel: string;
+  startIso: string;
+  endIso: string;
+  available: boolean;
+  unavailableReason?: string;
+}
+
+export type RevisitEligibilityCode =
+  | 'ELIGIBLE_PART_APPROVED'
+  | 'ELIGIBLE_STOCK_AVAILABLE'
+  | 'ALREADY_SCHEDULED'
+  | 'JOB_COMPLETED'
+  | 'PENDING_APPROVAL_BLOCKED'
+  | 'REJECTED_PURCHASE_BLOCKED'
+  | 'INCOMPLETE_VISIT_REQUIRED';
+
+export interface RevisitEligibility {
+  eligible: boolean;
+  code: RevisitEligibilityCode;
+  reason: string;
+  linkedPurchaseRequestId?: string;
+}
+
 export interface RevisitSchedule {
   id: string;
   jobId: string;
-  status: RevisitStatus;
+  slotId?: string;
+  dateLabel: string;
+  timeWindow: string;
   proposedWindow: string;
+  technicianId: string;
+  technicianName: string;
+  status: RevisitStatus;
   technicianConfirmed: boolean;
   customerConfirmed: boolean;
+  customerConfirmationStatus: CustomerConfirmationStatus;
+  linkedPurchaseRequestId?: string;
+  scheduledAtIso: string;
   updatedAtIso: string;
   notes?: string;
+}
+
+export interface ScheduleRevisitInput {
+  slotId: string;
+  technicianId: string;
+  technicianName: string;
+  notes?: string;
+}
+
+export interface ScheduleRevisitResult {
+  revisit: RevisitSchedule;
+  jobDetail: ServiceJobDetail;
 }
 
 export interface AuditLogEntry {

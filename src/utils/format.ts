@@ -4,6 +4,7 @@ import type {
   JobPriority,
   JobStatus,
   PurchaseRequestStatus,
+  RevisitStatus,
   SlaSeverity,
   StockAvailability,
   VisitOutcome,
@@ -98,6 +99,19 @@ export function formatPurchaseStatus(status: PurchaseRequestStatus): string {
       return 'Approved';
     case 'REJECTED':
       return 'Rejected';
+  }
+}
+
+export function formatRevisitStatus(status: RevisitStatus): string {
+  switch (status) {
+    case 'PROPOSED':
+      return 'Proposed';
+    case 'CONFIRMED':
+      return 'Confirmed';
+    case 'CONFLICT':
+      return 'Slot conflict';
+    case 'COMPLETED':
+      return 'Completed';
   }
 }
 

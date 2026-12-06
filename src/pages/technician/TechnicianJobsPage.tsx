@@ -203,7 +203,11 @@ export function TechnicianJobsPage() {
                   <span className="text-slate-300" aria-hidden="true">
                     ·
                   </span>
-                  <span className="tabular-nums">{job.scheduledSlot}</span>
+                  <span className="tabular-nums">
+                    {job.confirmedRevisitWindow
+                      ? `Revisit: ${job.confirmedRevisitWindow}`
+                      : job.scheduledSlot}
+                  </span>
                 </div>
               </div>
 

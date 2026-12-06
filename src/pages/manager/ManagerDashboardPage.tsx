@@ -94,7 +94,8 @@ export function ManagerDashboardPage() {
                 {data.summary.activeJobsCount}
               </p>
               <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                {data.summary.revisitsScheduledCount} revisit confirmed
+                {data.summary.revisitsScheduledCount}{' '}
+                {data.summary.revisitsScheduledCount === 1 ? 'revisit' : 'revisits'} confirmed
               </p>
             </div>
 

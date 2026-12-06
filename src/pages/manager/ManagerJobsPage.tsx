@@ -149,7 +149,7 @@ export function ManagerJobsPage() {
         <FeedbackBanner
           tone="success"
           title={`Service jobs refreshed at ${lastRefreshed}`}
-          description="Loaded synthetic records from the separated Phase 1 mock service layer."
+          description="Loaded synthetic session records from the separated mock service layer."
         />
       )}
 
@@ -252,6 +252,11 @@ export function ManagerJobsPage() {
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <JobStatusText status={job.status} />
+                      {job.confirmedRevisitWindow && (
+                        <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                          Revisit: {job.confirmedRevisitWindow}
+                        </p>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
                       {formatDateTime(job.slaDeadlineIso)}
