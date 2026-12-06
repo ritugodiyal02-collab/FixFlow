@@ -1,0 +1,109 @@
+import { AuditTimeline } from '@/src/components/domain/AuditTimeline';
+import { Drawer } from '@/src/components/ui/Drawer';
+import { ErrorState, LoadingSkeleton } from '@/src/components/ui/StateBlocks';
+import {
+  JobStatusText,
+  PurchaseStatusText,
+  StockStatusText,
+} from '@/src/components/ui/StatusText';
+import { useAsyncResource } from '@/src/hooks/useAsyncResource';
+import { dataServices } from '@/src/services';
+import { formatInr } from '@/src/utils/format';
+
+interface JobDetailDrawerProps {
+  jobId: string | null;
+  onClose: () => void;
+}
+
+export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
+  const detailState = useAsyncResource(
+    (signal) =>
+      jobId ? dataServices.jobs.getJobDetail(jobId, { signal }) : Promise.resolve(null),
+    [jobId],
+  );
+
+  return (
+    <Drawer
+      open={jobId !== null}
+      onClose={onClose}
+      title={detailState.data?.job.title ?? 'Service job details'}
+      subtitle={jobId ?? undefined}
+    >
+      {detailState.status === 'loading' && <LoadingSkeleton rows={3} variant="list" />}
+
+      {detailState.status === 'error' && (
+        <ErrorState
+          title="Unable to inspect job"
+          message={detailState.error ?? 'Could not load job details.'}
+          onRetry={detailState.reload}
+        />
+      )}
+
+      {detailState.status === 'success' && detailState.data && (
+        <div className="space-y-6 text-sm">
+          <div className="space-y-2 border-b border-slate-100 pb-4">
+            <JobStatusText status={detailState.data.job.status} />
+            <p className="text-slate-700 leading-relaxed">{detailState.data.job.reportedIssue}</p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-4">
+            <div>
+              <dt className="text-xs text-slate-500">Customer</dt>
+              <dd className="mt-0.5 font-medium text-slate-900">
+                {detailState.data.job.customer.name}
+              </dd>
+              <dd className="text-xs text-slate-500">{detailState.data.job.customer.locality}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Assigned Technician</dt>
+              <dd className="mt-0.5 font-medium text-slate-900">
+                {detailState.data.job.assignedTechnician.name}
+              </dd>
+              <dd className="text-xs text-slate-500">
+                {detailState.data.job.assignedTechnician.zone}
+              </dd>
+            </div>
+          </dl>
+
+          {detailState.data.latestInventoryCheck && (
+            <div className="border-t border-slate-100 pt-4 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-slate-900">Inventory check</h3>
+                <StockStatusText
+                  availability={detailState.data.latestInventoryCheck.availability}
+                />
+              </div>
+              <p className="text-slate-800">{detailState.data.latestInventoryCheck.partName}</p>
+              <p className="text-xs text-slate-500 font-mono tabular-nums">
+                {detailState.data.latestInventoryCheck.partSku} · Qty{' '}
+                {detailState.data.latestInventoryCheck.quantityOnHand}
+              </p>
+            </div>
+          )}
+
+          {detailState.data.purchaseRequests.length > 0 && (
+            <div className="border-t border-slate-100 pt-4 space-y-2">
+              <h3 className="text-xs font-semibold text-slate-900">Linked procurement</h3>
+              {detailState.data.purchaseRequests.map((pr) => (
+                <div key={pr.id} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-medium text-slate-900">{pr.id}</span>
+                    <PurchaseStatusText status={pr.status} />
+                  </div>
+                  <p className="text-xs text-slate-600 tabular-nums">
+                    {pr.partName} · {formatInr(pr.totalAmountInr)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="border-t border-slate-100 pt-4 space-y-3">
+            <h3 className="text-xs font-semibold text-slate-900">Audit trail</h3>
+            <AuditTimeline entries={detailState.data.auditTrail} />
+          </div>
+        </div>
+      )}
+    </Drawer>
+  );
+}

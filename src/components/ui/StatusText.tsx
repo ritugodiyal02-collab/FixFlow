@@ -1,0 +1,119 @@
+import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  XCircle,
+} from 'lucide-react';
+import type {
+  JobStatus,
+  PurchaseRequestStatus,
+  SlaSeverity,
+  StockAvailability,
+} from '@/src/types/domain';
+import {
+  formatJobStatus,
+  formatPurchaseStatus,
+  formatSlaSeverity,
+  formatStockAvailability,
+} from '@/src/utils/format';
+
+export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+
+const TONE_CLASSES: Record<StatusTone, string> = {
+  neutral: 'text-slate-700',
+  info: 'text-blue-700',
+  success: 'text-emerald-700',
+  warning: 'text-amber-700',
+  danger: 'text-red-700',
+};
+
+function ToneIcon({ tone }: { tone: StatusTone }) {
+  const iconClass = 'h-3.5 w-3.5 shrink-0';
+  switch (tone) {
+    case 'success':
+      return <CheckCircle2 className={iconClass} aria-hidden="true" />;
+    case 'warning':
+      return <AlertTriangle className={iconClass} aria-hidden="true" />;
+    case 'danger':
+      return <AlertCircle className={iconClass} aria-hidden="true" />;
+    case 'info':
+      return <CalendarClock className={iconClass} aria-hidden="true" />;
+    default:
+      return <Clock className={iconClass} aria-hidden="true" />;
+  }
+}
+
+interface StatusTextProps {
+  label: string;
+  tone: StatusTone;
+  showIcon?: boolean;
+  className?: string;
+}
+
+/**
+ * Unboxed semantic status label with icon + text (never color alone, never pill capsules).
+ */
+export function StatusText({
+  label,
+  tone,
+  showIcon = true,
+  className = '',
+}: StatusTextProps) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
+    >
+      {showIcon && <ToneIcon tone={tone} />}
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function getJobStatusTone(status: JobStatus): StatusTone {
+  switch (status) {
+    case 'COMPLETED':
+      return 'success';
+    case 'REVISIT_SCHEDULED':
+    case 'IN_PROGRESS':
+      return 'info';
+    case 'AWAITING_APPROVAL':
+    case 'INCOMPLETE_PART_REQUIRED':
+      return 'warning';
+    case 'ASSIGNED':
+      return 'neutral';
+  }
+}
+
+export function JobStatusText({ status }: { status: JobStatus }) {
+  return <StatusText label={formatJobStatus(status)} tone={getJobStatusTone(status)} />;
+}
+
+export function PurchaseStatusText({ status }: { status: PurchaseRequestStatus }) {
+  if (status === 'REJECTED') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-700 whitespace-nowrap">
+        <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{formatPurchaseStatus(status)}</span>
+      </span>
+    );
+  }
+  const tone: StatusTone = status === 'APPROVED' ? 'success' : 'warning';
+  return <StatusText label={formatPurchaseStatus(status)} tone={tone} />;
+}
+
+export function StockStatusText({ availability }: { availability: StockAvailability }) {
+  const tone: StatusTone =
+    availability === 'IN_STOCK'
+      ? 'success'
+      : availability === 'LOW_STOCK'
+        ? 'warning'
+        : 'danger';
+  return <StatusText label={formatStockAvailability(availability)} tone={tone} />;
+}
+
+export function SlaSeverityText({ severity }: { severity: SlaSeverity }) {
+  const tone: StatusTone = severity === 'CRITICAL' ? 'danger' : 'warning';
+  return <StatusText label={formatSlaSeverity(severity)} tone={tone} />;
+}

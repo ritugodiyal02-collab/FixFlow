@@ -1,0 +1,6 @@
+{
+  "name": "FixFlow",
+  "description": "Voice-driven field-service operations platform for appliance repair technicians and service managers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
