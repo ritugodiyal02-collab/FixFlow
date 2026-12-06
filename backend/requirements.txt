@@ -1,0 +1,4 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+google-genai==3.7.0

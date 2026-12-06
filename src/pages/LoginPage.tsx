@@ -25,7 +25,7 @@ const ROLE_OPTIONS: readonly RoleOptionCard[] = [
     capabilities: [
       'View assigned AC and refrigerator service jobs',
       'Inspect persisted visit reports, stock checks, and revisit slots',
-      'Prepared for Phase 3 Gemini Live API voice reporting',
+      'Hindi and English voice visit reporting with technician confirmation',
     ],
     icon: Wrench,
   },
@@ -86,8 +86,8 @@ export function LoginPage() {
 
           <FeedbackBanner
             tone="info"
-            title="Temporary Phase 1 demo role selector"
-            description="Frontend role selection is isolated for UI preview only and does not provide authentication or authorisation. It will be replaced by Firebase email/password sign-in and server-side FastAPI role enforcement."
+            title="Demo authentication only"
+            description="Role selection is not production authentication. Voice reporting uses a fixed server-side demo technician and checks job assignment; do not expose this demo login publicly."
           />
 
           <div className="grid gap-5 md:grid-cols-2">
@@ -146,8 +146,8 @@ export function LoginPage() {
           <div className="flex items-start gap-2.5 text-xs text-slate-500">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             <p>
-              Backend workflows, procurement approvals, Firestore persistence, and Gemini Live voice
-              orchestration will run on the external Python + FastAPI + Google ADK service.
+              Backend workflows, purchase approvals, and Gemini Live voice sessions use FastAPI and
+              local SQLite. Google credentials remain on the backend.
             </p>
           </div>
         </div>
