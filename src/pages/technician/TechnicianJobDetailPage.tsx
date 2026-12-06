@@ -81,7 +81,29 @@ export function TechnicianJobDetailPage() {
         <FeedbackBanner
           tone="success"
           title={`Visit report ${lastSubmission.visitReport.id} recorded (${formatVisitOutcome(lastSubmission.visitReport.outcome)})`}
-          description={`Job ${lastSubmission.jobDetail.job.id} status is now ${formatJobStatus(lastSubmission.jobDetail.job.status)}. Updated in the shared in-memory mock service for technician and manager views; not persisted to Firestore or the Python FastAPI backend yet.`}
+          description={(() => {
+            const parts: string[] = [
+              `Job ${lastSubmission.jobDetail.job.id} status is now ${formatJobStatus(lastSubmission.jobDetail.job.status)}.`,
+            ];
+            if (lastSubmission.inventoryCheck) {
+              const check = lastSubmission.inventoryCheck;
+              if (check.shortageQuantity === 0) {
+                parts.push(
+                  `Inventory check: ${check.availableQuantity} unit(s) available for ${check.requiredQuantity} required — sufficient stock (no purchase request needed).`,
+                );
+              } else if (lastSubmission.duplicatePurchaseRequestPrevented && lastSubmission.purchaseRequest) {
+                parts.push(
+                  `Inventory shortage of ${check.shortageQuantity} unit(s) (${check.availableQuantity} available / ${check.requiredQuantity} required). Existing pending request ${lastSubmission.purchaseRequest.id} already covers this part.`,
+                );
+              } else if (lastSubmission.purchaseRequest) {
+                parts.push(
+                  `Inventory shortage of ${check.shortageQuantity} unit(s) (${check.availableQuantity} available / ${check.requiredQuantity} required). Created purchase request ${lastSubmission.purchaseRequest.id} (${formatInr(lastSubmission.purchaseRequest.totalAmountInr)}) for manager approval.`,
+                );
+              }
+            }
+            parts.push('Saved to shared in-memory mock state only (not persisted to Firestore/FastAPI).');
+            return parts.join(' ');
+          })()}
         />
       )}
 
@@ -239,30 +261,76 @@ export function TechnicianJobDetailPage() {
                     Inventory & procurement status
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Read-only view of recorded inventory checks and manager-gated purchase requests.
+                    Automatic warehouse stock check (non-deducting) and manager-gated purchase
+                    requests.
                   </p>
                 </div>
 
                 {detail.latestInventoryCheck ? (
-                  <div className="border-t border-slate-100 pt-4 text-sm space-y-1.5">
+                  <div className="border-t border-slate-100 pt-4 text-sm space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-slate-900">
                         {detail.latestInventoryCheck.partName}
                       </span>
                       <StockStatusText availability={detail.latestInventoryCheck.availability} />
                     </div>
+
                     <p className="text-xs text-slate-600">
-                      <span className="font-mono">{detail.latestInventoryCheck.partSku}</span> · Qty
-                      on hand:{' '}
-                      <span className="font-mono tabular-nums font-medium text-slate-900">
-                        {detail.latestInventoryCheck.quantityOnHand}
+                      <span className="font-mono font-medium text-slate-800">
+                        {detail.latestInventoryCheck.partId}
                       </span>{' '}
-                      · {detail.latestInventoryCheck.warehouseLocation}
+                      · {detail.latestInventoryCheck.warehouseLocation} · Checked{' '}
+                      <span className="font-mono tabular-nums">
+                        {formatDateTime(detail.latestInventoryCheck.checkedAtIso)}
+                      </span>
+                      {detail.latestInventoryCheck.visitReportId && (
+                        <>
+                          {' '}
+                          · Visit{' '}
+                          <span className="font-mono">
+                            {detail.latestInventoryCheck.visitReportId}
+                          </span>
+                        </>
+                      )}
+                    </p>
+
+                    <dl className="grid grid-cols-3 gap-3 rounded-lg border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-xs">
+                      <div>
+                        <dt className="text-slate-500">Required</dt>
+                        <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                          {detail.latestInventoryCheck.requiredQuantity}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Available</dt>
+                        <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                          {detail.latestInventoryCheck.availableQuantity}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Shortage</dt>
+                        <dd
+                          className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
+                            detail.latestInventoryCheck.shortageQuantity > 0
+                              ? 'text-red-700'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {detail.latestInventoryCheck.shortageQuantity}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <p className="text-xs text-slate-600">
+                      {detail.latestInventoryCheck.shortageQuantity === 0
+                        ? 'Sufficient stock is available in depot inventory. No purchase request is required (stock is not deducted at visit check).'
+                        : `Shortage of ${detail.latestInventoryCheck.shortageQuantity} unit(s) identified. Manager approval is required before procurement (stock is not deducted at visit check).`}
                     </p>
                   </div>
                 ) : (
                   <p className="border-t border-slate-100 pt-4 text-sm text-slate-500">
-                    No inventory lookup recorded yet.
+                    No inventory check recorded yet. Submitting an incomplete visit report with a
+                    required spare part automatically runs an inventory check.
                   </p>
                 )}
 
@@ -272,18 +340,33 @@ export function TechnicianJobDetailPage() {
                       <div key={pr.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5 text-sm">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono text-xs font-medium text-slate-900">
-                            {pr.id} · {pr.partSku}
+                            {pr.id} · {pr.partId}
+                            {pr.visitReportId ? ` · ${pr.visitReportId}` : ''}
                           </span>
                           <PurchaseStatusText status={pr.status} />
                         </div>
                         <p className="text-slate-800">{pr.partName}</p>
                         <p className="text-xs text-slate-600 tabular-nums">
-                          Qty {pr.quantity} · Estimate {formatInr(pr.totalAmountInr)} · Supplier:{' '}
-                          {pr.quote.supplierName}
+                          Order qty {pr.shortageQuantity} (Req {pr.requiredQuantity} · Avail{' '}
+                          {pr.availableQuantity}) · Unit {formatInr(pr.quote.unitPriceInr)} · Est.{' '}
+                          <span className="font-mono font-medium text-slate-900">
+                            {formatInr(pr.totalAmountInr)}
+                          </span>
                         </p>
-                        {pr.decisionNote && (
+                        <p className="text-xs text-slate-500">
+                          Supplier: {pr.quote.supplierName} · Ref{' '}
+                          <span className="font-mono">{pr.quote.quoteReference}</span>
+                        </p>
+                        {pr.decidedByManagerName && (
                           <p className="text-xs text-slate-600">
-                            Manager note ({pr.decidedByManagerName}): {pr.decisionNote}
+                            {pr.status === 'APPROVED' ? 'Approved' : 'Rejected'} by{' '}
+                            <span className="font-medium text-slate-900">
+                              {pr.decidedByManagerName}
+                            </span>
+                            {pr.decidedAtIso ? ` (${formatDateTime(pr.decidedAtIso)})` : ''}
+                            {pr.decisionNote
+                              ? ` · ${pr.status === 'REJECTED' ? 'Rejection reason' : 'Note'}: ${pr.decisionNote}`
+                              : '.'}
                           </p>
                         )}
                       </div>

@@ -1,6 +1,9 @@
 import type {
   ApplianceCategory,
   CreateVisitReportInput,
+  DecidePurchaseRequestInput,
+  DecidePurchaseRequestResult,
+  InventoryPart,
   ManagerDashboardSummary,
   PurchaseRequest,
   ServiceJob,
@@ -29,8 +32,20 @@ export interface JobsServiceContract {
   ): Promise<SubmitVisitReportResult>;
 }
 
+export interface InventoryServiceContract {
+  listInventoryParts(
+    category?: ApplianceCategory,
+    options?: QueryOptions,
+  ): Promise<InventoryPart[]>;
+}
+
 export interface ApprovalsServiceContract {
   listPurchaseRequests(options?: QueryOptions): Promise<PurchaseRequest[]>;
+  decidePurchaseRequest(
+    requestId: string,
+    input: DecidePurchaseRequestInput,
+    options?: QueryOptions,
+  ): Promise<DecidePurchaseRequestResult>;
 }
 
 export interface SlaAlertsServiceContract {
@@ -43,6 +58,7 @@ export interface DashboardServiceContract {
 
 export interface FixFlowDataServices {
   jobs: JobsServiceContract;
+  inventory: InventoryServiceContract;
   approvals: ApprovalsServiceContract;
   slaAlerts: SlaAlertsServiceContract;
   dashboard: DashboardServiceContract;

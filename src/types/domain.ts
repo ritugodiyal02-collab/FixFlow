@@ -72,12 +72,29 @@ export interface ServiceJob {
   hasOpenSlaAlert: boolean;
 }
 
-export interface SparePartCatalogItem {
+export interface InventorySupplier {
+  id: string;
+  name: string;
+  contactPhone: string;
+  leadTimeDays: number;
+  quotePrefix: string;
+}
+
+export interface InventoryPart {
+  id: string;
   sku: string;
   name: string;
   category: ApplianceCategory;
+  compatibleBrands: string[];
   compatibleModels: string[];
+  availableQuantity: number;
+  minStockThreshold: number;
+  unitPriceInr: number;
+  warehouseLocation: string;
+  supplier: InventorySupplier;
 }
+
+export type SparePartCatalogItem = InventoryPart;
 
 export interface VisitReport {
   id: string;
@@ -127,23 +144,27 @@ export type VisitReportFieldErrors = Partial<
   >
 >;
 
-export interface SubmitVisitReportResult {
-  visitReport: VisitReport;
-  jobDetail: ServiceJobDetail;
-}
-
 export interface InventoryCheckSummary {
+  partId: string;
   partSku: string;
   partName: string;
   compatibleModel: string;
+  compatibilityVerified: boolean;
   availability: StockAvailability;
+  requiredQuantity: number;
+  availableQuantity: number;
+  shortageQuantity: number;
   quantityOnHand: number;
+  minStockThreshold: number;
   warehouseLocation: string;
+  visitReportId?: string;
   checkedAtIso: string;
 }
 
 export interface SupplierQuote {
+  supplierId?: string;
   supplierName: string;
+  supplierContact?: string;
   unitPriceInr: number;
   estimatedLeadTimeDays: number;
   quoteReference: string;
@@ -152,21 +173,56 @@ export interface SupplierQuote {
 export interface PurchaseRequest {
   id: string;
   jobId: string;
+  visitReportId?: string;
   jobTitle: string;
   applianceSummary: string;
   requestedByTechnicianId: string;
   requestedByTechnicianName: string;
+  partId: string;
   partSku: string;
   partName: string;
+  requiredQuantity: number;
+  availableQuantity: number;
+  shortageQuantity: number;
+  /** Purchase order quantity equals the shortage quantity to procure. */
   quantity: number;
   compatibilityVerified: boolean;
+  compatibleModels: string[];
   quote: SupplierQuote;
   totalAmountInr: number;
   status: PurchaseRequestStatus;
   requestedAtIso: string;
+  decidedByManagerId?: string;
   decidedByManagerName?: string;
   decidedAtIso?: string;
   decisionNote?: string;
+}
+
+export type PurchaseDecisionAction = 'APPROVE' | 'REJECT';
+
+export interface PurchaseDecisionActor {
+  id: string;
+  name: string;
+  role: UserRole;
+}
+
+export interface DecidePurchaseRequestInput {
+  decision: PurchaseDecisionAction;
+  actor: PurchaseDecisionActor;
+  note?: string;
+}
+
+export interface DecidePurchaseRequestResult {
+  purchaseRequest: PurchaseRequest;
+  jobDetail: ServiceJobDetail;
+}
+
+export interface SubmitVisitReportResult {
+  visitReport: VisitReport;
+  inventoryCheck: InventoryCheckSummary | null;
+  purchaseRequest: PurchaseRequest | null;
+  duplicatePurchaseRequestPrevented: boolean;
+  jobDetail: ServiceJobDetail;
 }
 
 export interface RevisitSchedule {
@@ -183,6 +239,8 @@ export interface RevisitSchedule {
 export interface AuditLogEntry {
   id: string;
   jobId: string;
+  visitReportId?: string;
+  purchaseRequestId?: string;
   timestampIso: string;
   actorName: string;
   actorRole: UserRole | 'system';

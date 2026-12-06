@@ -62,7 +62,7 @@ export function ManagerDashboardPage() {
         <FeedbackBanner
           tone="success"
           title={`Operations snapshot refreshed at ${lastRefreshed}`}
-          description="Loaded synthetic records from the separated Phase 1 mock service layer."
+          description="Loaded synthetic session records from the separated mock service layer."
         />
       )}
 
@@ -175,7 +175,8 @@ export function ManagerDashboardPage() {
                           {formatInr(pr.totalAmountInr)}
                         </p>
                         <p className="text-xs text-slate-500 tabular-nums">
-                          Qty {pr.quantity} · {pr.compatibilityVerified ? 'OEM matched' : 'Check fit'}
+                          Order qty {pr.shortageQuantity} ·{' '}
+                          {pr.compatibilityVerified ? 'OEM matched' : 'Check fit'}
                         </p>
                       </div>
                     </Link>

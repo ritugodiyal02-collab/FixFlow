@@ -89,24 +89,35 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
               </div>
               <p className="text-slate-800">{detailState.data.latestInventoryCheck.partName}</p>
               <p className="text-xs text-slate-500 font-mono tabular-nums">
-                {detailState.data.latestInventoryCheck.partSku} · Qty{' '}
-                {detailState.data.latestInventoryCheck.quantityOnHand}
+                {detailState.data.latestInventoryCheck.partId} · Req{' '}
+                {detailState.data.latestInventoryCheck.requiredQuantity} · Avail{' '}
+                {detailState.data.latestInventoryCheck.availableQuantity} · Shortage{' '}
+                {detailState.data.latestInventoryCheck.shortageQuantity}
               </p>
             </div>
           )}
 
           {detailState.data.purchaseRequests.length > 0 && (
-            <div className="border-t border-slate-100 pt-4 space-y-2">
+            <div className="border-t border-slate-100 pt-4 space-y-2.5">
               <h3 className="text-xs font-semibold text-slate-900">Linked procurement</h3>
               {detailState.data.purchaseRequests.map((pr) => (
                 <div key={pr.id} className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-medium text-slate-900">{pr.id}</span>
+                    <span className="font-mono text-xs font-medium text-slate-900">
+                      {pr.id}
+                      {pr.visitReportId ? ` · ${pr.visitReportId}` : ''}
+                    </span>
                     <PurchaseStatusText status={pr.status} />
                   </div>
                   <p className="text-xs text-slate-600 tabular-nums">
-                    {pr.partName} · {formatInr(pr.totalAmountInr)}
+                    {pr.partName} · Order qty {pr.shortageQuantity} · {formatInr(pr.totalAmountInr)}
                   </p>
+                  {pr.decidedByManagerName && (
+                    <p className="text-xs text-slate-500">
+                      {pr.decidedByManagerName}
+                      {pr.decisionNote ? `: ${pr.decisionNote}` : ''}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

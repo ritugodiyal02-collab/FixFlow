@@ -21,6 +21,18 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
               <span className="font-mono font-medium text-slate-800">{entry.action}</span>
+              {entry.visitReportId && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-slate-700">{entry.visitReportId}</span>
+                </>
+              )}
+              {entry.purchaseRequestId && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-slate-700">{entry.purchaseRequestId}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span>{entry.actorName}</span>
               <span aria-hidden="true">·</span>

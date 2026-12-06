@@ -425,8 +425,8 @@ export function VisitReportDrawer({
                 )}
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                Record spare part details only. Inventory checks and procurement requests happen in
-                a later workflow step.
+                Submitting an incomplete repair automatically checks warehouse stock (without
+                deducting inventory) and raises a manager-gated purchase request if stock is short.
               </p>
             </div>
 
@@ -557,8 +557,14 @@ export function VisitReportDrawer({
 
             <div className="py-3 flex items-baseline justify-between gap-4">
               <dt className="text-xs text-slate-500">Resulting job status</dt>
-              <dd>
-                <JobStatusText status={nextJobStatus} />
+              <dd className="text-right">
+                {values.outcome === 'INCOMPLETE' ? (
+                  <span className="text-xs font-medium text-amber-700">
+                    Determined by inventory check (Awaiting approval if short)
+                  </span>
+                ) : (
+                  <JobStatusText status={nextJobStatus} />
+                )}
               </dd>
             </div>
 

@@ -15,8 +15,8 @@ import {
 import { PurchaseStatusText } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
 import { dataServices } from '@/src/services';
-import type { PurchaseRequestStatus } from '@/src/types/domain';
-import { formatCurrentTime, formatInr } from '@/src/utils/format';
+import type { DecidePurchaseRequestResult, PurchaseRequestStatus } from '@/src/types/domain';
+import { formatCurrentTime, formatInr, formatJobStatus } from '@/src/utils/format';
 
 type ApprovalFilter = 'ALL' | PurchaseRequestStatus;
 
@@ -25,6 +25,7 @@ export function ManagerApprovalsPage() {
   const [filter, setFilter] = useState<ApprovalFilter>('PENDING_APPROVAL');
   const [searchQuery, setSearchQuery] = useState('');
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
+  const [lastDecision, setLastDecision] = useState<DecidePurchaseRequestResult | null>(null);
 
   const selectedId = searchParams.get('selected');
 
@@ -103,15 +104,23 @@ export function ManagerApprovalsPage() {
   }
 
   function handleRefresh() {
+    setLastDecision(null);
     reload();
     setLastRefreshed(formatCurrentTime());
+  }
+
+  function handleDecisionComplete(result: DecidePurchaseRequestResult) {
+    setLastRefreshed(null);
+    setLastDecision(result);
+    setSearchParams({}, { replace: true });
+    reload();
   }
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Purchase approvals"
-        description="Inspect technician spare-part procurement requests, compatibility checks, and supplier quotes."
+        description="Inspect technician spare-part procurement requests, compatibility checks, and synthetic quotes (mock approval workflow pending FastAPI backend integration)."
         action={
           <Button
             variant="secondary"
@@ -125,11 +134,30 @@ export function ManagerApprovalsPage() {
         }
       />
 
+      {lastDecision && status === 'success' && (
+        <FeedbackBanner
+          tone="success"
+          title={`Purchase request ${lastDecision.purchaseRequest.id} ${
+            lastDecision.purchaseRequest.status === 'APPROVED' ? 'approved' : 'rejected'
+          } by ${lastDecision.purchaseRequest.decidedByManagerName ?? 'Service Manager'}`}
+          description={`${
+            lastDecision.purchaseRequest.status === 'REJECTED' &&
+            lastDecision.purchaseRequest.decisionNote
+              ? `Rejection reason: "${lastDecision.purchaseRequest.decisionNote}". `
+              : lastDecision.purchaseRequest.decisionNote
+                ? `Note: "${lastDecision.purchaseRequest.decisionNote}". `
+                : ''
+          }Job ${lastDecision.jobDetail.job.id} status is now ${formatJobStatus(
+            lastDecision.jobDetail.job.status,
+          )}. Updated in the shared in-memory mock approval workflow pending backend integration (no actual purchase or payment executed).`}
+        />
+      )}
+
       {lastRefreshed && status === 'success' && (
         <FeedbackBanner
           tone="success"
           title={`Purchase requests refreshed at ${lastRefreshed}`}
-          description="Loaded synthetic records from the separated Phase 1 mock service layer."
+          description="Loaded synthetic session records from the separated mock service layer."
         />
       )}
 
@@ -210,8 +238,10 @@ export function ManagerApprovalsPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <p className="font-medium text-slate-900">{item.partName}</p>
-                      <p className="text-xs text-slate-500">
-                        <span className="font-mono">{item.partSku}</span> · Qty {item.quantity}
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        <span className="font-mono">{item.partId}</span> · Order qty{' '}
+                        {item.shortageQuantity} (Req {item.requiredQuantity} · Avail{' '}
+                        {item.availableQuantity})
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-slate-700 whitespace-nowrap">
@@ -242,7 +272,11 @@ export function ManagerApprovalsPage() {
         </section>
       )}
 
-      <PurchaseRequestDrawer request={selectedRequest} onClose={handleCloseDrawer} />
+      <PurchaseRequestDrawer
+        request={selectedRequest}
+        onClose={handleCloseDrawer}
+        onDecisionComplete={handleDecisionComplete}
+      />
     </div>
   );
 }
