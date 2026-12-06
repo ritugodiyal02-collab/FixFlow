@@ -623,14 +623,22 @@ export const INITIAL_MOCK_PURCHASE_REQUESTS: PurchaseRequest[] = [
   },
 ];
 
-export const MOCK_REVISITS: RevisitSchedule[] = [
+export const INITIAL_MOCK_REVISITS: RevisitSchedule[] = [
   {
     id: 'RV-301',
     jobId: 'JOB-AC-2037',
+    slotId: 'SLOT-2026-12-06-PM1',
+    dateLabel: 'Sun, 6 Dec',
+    timeWindow: '03:00 PM – 05:00 PM',
+    proposedWindow: 'Sun, 6 Dec · 03:00 PM – 05:00 PM',
+    technicianId: 'tech-01',
+    technicianName: 'Rohan Verma',
     status: 'CONFIRMED',
-    proposedWindow: 'Tomorrow, 03:00 PM – 05:00 PM',
     technicianConfirmed: true,
     customerConfirmed: true,
+    customerConfirmationStatus: 'SYNTHETIC_CONFIRMED',
+    linkedPurchaseRequestId: 'PR-9009',
+    scheduledAtIso: '2026-12-05T10:05:00+05:30',
     updatedAtIso: '2026-12-05T10:05:00+05:30',
     notes: 'Spare fan motor reserved at Bengaluru Central Depot for morning pickup.',
   },

@@ -6,6 +6,10 @@ import type {
   InventoryPart,
   ManagerDashboardSummary,
   PurchaseRequest,
+  RevisitEligibility,
+  RevisitSlot,
+  ScheduleRevisitInput,
+  ScheduleRevisitResult,
   ServiceJob,
   ServiceJobDetail,
   SlaAlert,
@@ -48,6 +52,20 @@ export interface ApprovalsServiceContract {
   ): Promise<DecidePurchaseRequestResult>;
 }
 
+export interface RevisitAvailabilityResponse {
+  eligibility: RevisitEligibility;
+  slots: RevisitSlot[];
+}
+
+export interface RevisitServiceContract {
+  getAvailableSlots(jobId: string, options?: QueryOptions): Promise<RevisitAvailabilityResponse>;
+  scheduleRevisit(
+    jobId: string,
+    input: ScheduleRevisitInput,
+    options?: QueryOptions,
+  ): Promise<ScheduleRevisitResult>;
+}
+
 export interface SlaAlertsServiceContract {
   listSlaAlerts(options?: QueryOptions): Promise<SlaAlert[]>;
 }
@@ -60,6 +78,7 @@ export interface FixFlowDataServices {
   jobs: JobsServiceContract;
   inventory: InventoryServiceContract;
   approvals: ApprovalsServiceContract;
+  revisits: RevisitServiceContract;
   slaAlerts: SlaAlertsServiceContract;
   dashboard: DashboardServiceContract;
 }

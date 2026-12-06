@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/src/auth/AuthContext';
 import { AuditTimeline } from '@/src/components/domain/AuditTimeline';
+import { RevisitSchedulingCard } from '@/src/components/domain/RevisitSchedulingCard';
 import { VisitHistoryList } from '@/src/components/domain/VisitHistoryList';
 import { VisitReportDrawer } from '@/src/components/domain/VisitReportDrawer';
 import { VoiceReportingCard } from '@/src/components/domain/VoiceReportingCard';
@@ -15,7 +16,7 @@ import {
 } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
 import { dataServices } from '@/src/services';
-import type { SubmitVisitReportResult } from '@/src/types/domain';
+import type { ScheduleRevisitResult, SubmitVisitReportResult } from '@/src/types/domain';
 import {
   formatApplianceCategory,
   formatCurrentTime,
@@ -33,6 +34,7 @@ export function TechnicianJobDetailPage() {
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
   const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [lastSubmission, setLastSubmission] = useState<SubmitVisitReportResult | null>(null);
+  const [lastRevisit, setLastRevisit] = useState<ScheduleRevisitResult | null>(null);
 
   const { status, data: detail, error, reload } = useAsyncResource(
     (signal) => dataServices.jobs.getJobDetail(jobId, { signal }),
@@ -41,6 +43,7 @@ export function TechnicianJobDetailPage() {
 
   function handleRefresh() {
     setLastSubmission(null);
+    setLastRevisit(null);
     reload();
     setLastRefreshed(formatCurrentTime());
   }
@@ -48,7 +51,15 @@ export function TechnicianJobDetailPage() {
   function handleVisitSubmitted(result: SubmitVisitReportResult) {
     setReportDrawerOpen(false);
     setLastRefreshed(null);
+    setLastRevisit(null);
     setLastSubmission(result);
+    reload();
+  }
+
+  function handleRevisitScheduled(result: ScheduleRevisitResult) {
+    setLastRefreshed(null);
+    setLastSubmission(null);
+    setLastRevisit(result);
     reload();
   }
 
@@ -104,6 +115,14 @@ export function TechnicianJobDetailPage() {
             parts.push('Saved to shared in-memory mock state only (not persisted to Firestore/FastAPI).');
             return parts.join(' ');
           })()}
+        />
+      )}
+
+      {lastRevisit && status === 'success' && (
+        <FeedbackBanner
+          tone="success"
+          title={`Revisit ${lastRevisit.revisit.id} confirmed for ${lastRevisit.revisit.proposedWindow}`}
+          description={`Job ${lastRevisit.jobDetail.job.id} status is now ${formatJobStatus(lastRevisit.jobDetail.job.status)}. Synthetic customer confirmation recorded in shared mock state only (no external SMS, WhatsApp, or email sent).`}
         />
       )}
 
@@ -388,31 +407,12 @@ export function TechnicianJobDetailPage() {
             <div className="space-y-6">
               <VoiceReportingCard jobId={detail.job.id} onVisitRecorded={reload} />
 
-              <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-                <h2 className="text-base font-semibold text-slate-900">Revisit coordination</h2>
-                {detail.revisit ? (
-                  <div className="space-y-2 text-sm">
-                    <p className="font-medium text-slate-900 tabular-nums">
-                      {detail.revisit.proposedWindow}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Status: {detail.revisit.status} · Technician{' '}
-                      {detail.revisit.technicianConfirmed ? 'confirmed' : 'pending'} · Customer{' '}
-                      {detail.revisit.customerConfirmed ? 'confirmed' : 'pending'}
-                    </p>
-                    {detail.revisit.notes && (
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {detail.revisit.notes}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-sm text-slate-500">
-                    No revisit scheduled yet. Revisit slots unlock once required parts are in stock
-                    or manager approval is recorded.
-                  </p>
-                )}
-              </section>
+              <RevisitSchedulingCard
+                detail={detail}
+                technicianId={user?.id ?? detail.job.assignedTechnician.id}
+                technicianName={user?.displayName ?? detail.job.assignedTechnician.name}
+                onScheduled={handleRevisitScheduled}
+              />
 
               {detail.slaAlerts.some((alert) => alert.status === 'OPEN') && (
                 <FeedbackBanner

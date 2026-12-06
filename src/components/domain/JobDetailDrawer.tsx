@@ -5,11 +5,12 @@ import { ErrorState, LoadingSkeleton } from '@/src/components/ui/StateBlocks';
 import {
   JobStatusText,
   PurchaseStatusText,
+  StatusText,
   StockStatusText,
 } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
 import { dataServices } from '@/src/services';
-import { formatInr } from '@/src/utils/format';
+import { formatDateTime, formatInr, formatRevisitStatus } from '@/src/utils/format';
 
 interface JobDetailDrawerProps {
   jobId: string | null;
@@ -120,6 +121,40 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
                   )}
                 </div>
               ))}
+            </div>
+          )}
+
+          {detailState.data.revisit && (
+            <div className="border-t border-slate-100 pt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-slate-900">Scheduled revisit</h3>
+                <StatusText
+                  label={formatRevisitStatus(detailState.data.revisit.status)}
+                  tone="success"
+                />
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <dt className="text-slate-500">Date & time</dt>
+                  <dd className="mt-0.5 font-medium text-slate-900 tabular-nums">
+                    {detailState.data.revisit.dateLabel} · {detailState.data.revisit.timeWindow}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Technician</dt>
+                  <dd className="mt-0.5 font-medium text-slate-900">
+                    {detailState.data.revisit.technicianName}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-xs text-slate-500 tabular-nums">
+                <span className="font-mono text-slate-700">{detailState.data.revisit.id}</span> ·
+                Scheduled {formatDateTime(detailState.data.revisit.scheduledAtIso)} · Synthetic
+                customer confirmation (demo only)
+              </p>
+              {detailState.data.revisit.notes && (
+                <p className="text-xs text-slate-600">{detailState.data.revisit.notes}</p>
+              )}
             </div>
           )}
 
