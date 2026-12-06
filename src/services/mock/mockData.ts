@@ -5,19 +5,72 @@ import type {
   RevisitSchedule,
   ServiceJob,
   SlaAlert,
+  SparePartCatalogItem,
   VisitReport,
 } from '@/src/types/domain';
 
 /**
- * Synthetic Phase 1 demo dataset aligned with FixFlow's AC and refrigerator repair domain.
- * Contains no real customer PII or live supplier records.
+ * Synthetic demo dataset aligned with FixFlow's AC and refrigerator repair domain.
+ * Contains no real customer PII, live inventory, or real supplier records.
  */
 
-export const MOCK_JOBS: ServiceJob[] = [
+export const MOCK_SPARE_PARTS_CATALOG: SparePartCatalogItem[] = [
+  {
+    sku: 'CMP-VLT-15T-R32',
+    name: 'AC Compressor — Voltas 1.5T R32 Inverter Rotary',
+    category: 'AC',
+    compatibleModels: ['183V Vectra Elite 1.5T'],
+  },
+  {
+    sku: 'CMP-DKN-15T-INV',
+    name: 'AC Compressor — Daikin 1.5T Swing Inverter',
+    category: 'AC',
+    compatibleModels: ['MTKL50U 1.5T'],
+  },
+  {
+    sku: 'MTR-BST-15W-FAN',
+    name: 'Blue Star 1.5T Window AC Condenser Fan Motor',
+    category: 'AC',
+    compatibleModels: ['3W18LA 1.5T'],
+  },
+  {
+    sku: 'PCB-DKN-50U-OUT',
+    name: 'Daikin MTKL50U Outdoor Inverter PCB Assembly',
+    category: 'AC',
+    compatibleModels: ['MTKL50U 1.5T'],
+  },
+  {
+    sku: 'CMP-LG-RF322-INV',
+    name: 'Refrigerator Compressor — LG 322L Smart Inverter (R600a)',
+    category: 'REFRIGERATOR',
+    compatibleModels: ['GL-T322RPZY'],
+  },
+  {
+    sku: 'CMP-SAM-RF700-INV',
+    name: 'Refrigerator Compressor — Samsung Digital Inverter (R600a)',
+    category: 'REFRIGERATOR',
+    compatibleModels: ['RS72R5001M9'],
+  },
+  {
+    sku: 'DFR-LG-RF322-SEN',
+    name: 'LG Frost-Free Defrost Heater & Bi-Metal Sensor Kit',
+    category: 'REFRIGERATOR',
+    compatibleModels: ['GL-T322RPZY'],
+  },
+  {
+    sku: 'THM-WHR-OEM-01',
+    name: 'Whirlpool Direct Cool OEM Mechanical Thermostat',
+    category: 'REFRIGERATOR',
+    compatibleModels: ['205 WDE CLS 2S'],
+  },
+];
+
+export const INITIAL_MOCK_JOBS: ServiceJob[] = [
   {
     id: 'JOB-AC-2041',
     title: 'Split AC not cooling — suspected compressor failure',
-    reportedIssue: 'Indoor unit blows ambient air; outdoor compressor trips breaker after 2 minutes.',
+    reportedIssue:
+      'Indoor unit blows ambient air; outdoor compressor trips breaker after 2 minutes.',
     status: 'AWAITING_APPROVAL',
     priority: 'URGENT',
     appliance: {
@@ -30,6 +83,7 @@ export const MOCK_JOBS: ServiceJob[] = [
     customer: {
       id: 'CUST-104',
       name: 'Ananya Deshmukh',
+      phone: '+91 90000 00104 (Synthetic)',
       locality: 'Indiranagar',
       city: 'Bengaluru',
       addressLine: 'Flat 302, Palm Grove Residency, 12th Main, Indiranagar',
@@ -49,8 +103,9 @@ export const MOCK_JOBS: ServiceJob[] = [
   },
   {
     id: 'JOB-RF-1088',
-    title: 'Double-door refrigerator freezer frost buildup',
-    reportedIssue: 'Lower compartment warm while freezer coils show heavy ice accumulation.',
+    title: 'Double-door refrigerator not cooling — suspected compressor fault',
+    reportedIssue:
+      'Lower compartment warm, freezer cooling drops overnight, and rear compressor draws high start current.',
     status: 'ASSIGNED',
     priority: 'HIGH',
     appliance: {
@@ -63,6 +118,7 @@ export const MOCK_JOBS: ServiceJob[] = [
     customer: {
       id: 'CUST-119',
       name: 'Vikramjit Singh',
+      phone: '+91 90000 00119 (Synthetic)',
       locality: 'Koramangala 4th Block',
       city: 'Bengaluru',
       addressLine: 'House 44, 80 Feet Road, Koramangala 4th Block',
@@ -95,6 +151,7 @@ export const MOCK_JOBS: ServiceJob[] = [
     customer: {
       id: 'CUST-112',
       name: 'Meera Krishnan',
+      phone: '+91 90000 00112 (Synthetic)',
       locality: 'HSR Layout Sector 2',
       city: 'Bengaluru',
       addressLine: '21B, 19th Cross, HSR Layout Sector 2',
@@ -127,6 +184,7 @@ export const MOCK_JOBS: ServiceJob[] = [
     customer: {
       id: 'CUST-098',
       name: 'Suresh Kulkarni',
+      phone: '+91 90000 00098 (Synthetic)',
       locality: 'Domlur',
       city: 'Bengaluru',
       addressLine: 'No. 18, 2nd Stage, Domlur Layout',
@@ -159,6 +217,7 @@ export const MOCK_JOBS: ServiceJob[] = [
     customer: {
       id: 'CUST-125',
       name: 'Deepak Sharma',
+      phone: '+91 90000 00125 (Synthetic)',
       locality: 'Whitefield',
       city: 'Bengaluru',
       addressLine: 'Villa 14, Brookefield Greens, Whitefield',
@@ -192,6 +251,7 @@ export const MOCK_JOBS: ServiceJob[] = [
     customer: {
       id: 'CUST-131',
       name: 'Neha Agarwal',
+      phone: '+91 90000 00131 (Synthetic)',
       locality: 'Jayanagar 3rd Block',
       city: 'Bengaluru',
       addressLine: '408, 10th Main, Jayanagar 3rd Block',
@@ -210,17 +270,25 @@ export const MOCK_JOBS: ServiceJob[] = [
   },
 ];
 
-export const MOCK_VISIT_REPORTS: VisitReport[] = [
+export const INITIAL_MOCK_VISIT_REPORTS: VisitReport[] = [
   {
     id: 'VR-501',
     jobId: 'JOB-AC-2041',
     technicianId: 'tech-01',
+    technicianName: 'Rohan Verma',
+    visitDateTimeIso: '2026-12-05T10:30:00+05:30',
     outcome: 'INCOMPLETE',
-    workPerformed: 'Checked refrigerant line pressure, outdoor capacitor, and winding resistance.',
-    diagnosis: 'Rotary compressor windings shorted to ground; full compatible replacement required.',
+    workPerformed:
+      'Checked refrigerant line pressure, outdoor capacitor, and compressor winding resistance.',
+    observations:
+      'Compressor trips thermal overload within 90 seconds; zero insulation resistance to body.',
+    diagnosis:
+      'Rotary AC compressor windings shorted to ground; full compatible replacement required.',
+    incompleteReason: 'Compatible 1.5T R32 AC compressor not available in van or depot stock.',
     requiredPartSku: 'CMP-VLT-15T-R32',
-    requiredPartName: 'Voltas 1.5T R32 Inverter Rotary Compressor',
+    requiredPartName: 'AC Compressor — Voltas 1.5T R32 Inverter Rotary',
     requiredQuantity: 1,
+    additionalNotes: 'Isolated outdoor breaker for safety and informed customer about revisit.',
     recordedAtIso: '2026-12-05T11:12:00+05:30',
     sourceChannel: 'VOICE_AGENT',
   },
@@ -228,9 +296,13 @@ export const MOCK_VISIT_REPORTS: VisitReport[] = [
     id: 'VR-498',
     jobId: 'JOB-AC-2037',
     technicianId: 'tech-01',
+    technicianName: 'Rohan Verma',
+    visitDateTimeIso: '2026-12-04T15:00:00+05:30',
     outcome: 'INCOMPLETE',
     workPerformed: 'Inspected blower wheel balance and tested run capacitor capacitance.',
+    observations: 'Fan shaft exhibits axial play and loud metallic bearing noise on startup.',
     diagnosis: 'Condenser fan motor bearing seized; replacement motor approved for revisit.',
+    incompleteReason: 'Replacement fan motor required pickup from Bengaluru Central Depot.',
     requiredPartSku: 'MTR-BST-15W-FAN',
     requiredPartName: 'Blue Star 1.5T Window AC Condenser Fan Motor',
     requiredQuantity: 1,
@@ -241,9 +313,13 @@ export const MOCK_VISIT_REPORTS: VisitReport[] = [
     id: 'VR-492',
     jobId: 'JOB-RF-1081',
     technicianId: 'tech-01',
+    technicianName: 'Rohan Verma',
+    visitDateTimeIso: '2026-12-04T16:30:00+05:30',
     outcome: 'COMPLETED',
     workPerformed: 'Replaced faulty mechanical thermostat and verified compressor cut-off cycle.',
+    observations: 'Cabinet stabilized at 4°C after 35 minutes; auto cut-off engaged cleanly.',
     diagnosis: 'Thermostat bellows stuck closed causing continuous cooling.',
+    additionalNotes: 'Customer confirmed cooling behavior before sign-off.',
     recordedAtIso: '2026-12-04T17:18:00+05:30',
     sourceChannel: 'TECHNICIAN_UI',
   },
@@ -251,9 +327,13 @@ export const MOCK_VISIT_REPORTS: VisitReport[] = [
     id: 'VR-504',
     jobId: 'JOB-AC-2044',
     technicianId: 'tech-02',
+    technicianName: 'Arjun Patel',
+    visitDateTimeIso: '2026-12-05T11:20:00+05:30',
     outcome: 'INCOMPLETE',
     workPerformed: 'Verified 230V supply and inter-unit communication cable continuity.',
+    observations: 'Visible scorching near IPM heat sink on outdoor inverter control board.',
     diagnosis: 'Outdoor inverter PCB burnt near IPM stage; OEM board out of warehouse stock.',
+    incompleteReason: 'OEM Daikin outdoor inverter PCB unavailable in warehouse.',
     requiredPartSku: 'PCB-DKN-50U-OUT',
     requiredPartName: 'Daikin MTKL50U Outdoor Inverter PCB Assembly',
     requiredQuantity: 1,
@@ -265,7 +345,7 @@ export const MOCK_VISIT_REPORTS: VisitReport[] = [
 export const MOCK_INVENTORY_CHECKS: Record<string, InventoryCheckSummary> = {
   'JOB-AC-2041': {
     partSku: 'CMP-VLT-15T-R32',
-    partName: 'Voltas 1.5T R32 Inverter Rotary Compressor',
+    partName: 'AC Compressor — Voltas 1.5T R32 Inverter Rotary',
     compatibleModel: '183V Vectra Elite 1.5T',
     availability: 'OUT_OF_STOCK',
     quantityOnHand: 0,
@@ -301,7 +381,7 @@ export const MOCK_PURCHASE_REQUESTS: PurchaseRequest[] = [
     requestedByTechnicianId: 'tech-01',
     requestedByTechnicianName: 'Rohan Verma',
     partSku: 'CMP-VLT-15T-R32',
-    partName: 'Voltas 1.5T R32 Inverter Rotary Compressor',
+    partName: 'AC Compressor — Voltas 1.5T R32 Inverter Rotary',
     quantity: 1,
     compatibilityVerified: true,
     quote: {
@@ -381,7 +461,8 @@ export const MOCK_PURCHASE_REQUESTS: PurchaseRequest[] = [
     requestedAtIso: '2026-12-04T13:15:00+05:30',
     decidedByManagerName: 'Priya Nair',
     decidedAtIso: '2026-12-04T13:34:00+05:30',
-    decisionNote: 'Rejected: non-OEM compatibility unverified; standard OEM part already in depot stock.',
+    decisionNote:
+      'Rejected: non-OEM compatibility unverified; standard OEM part already in depot stock.',
   },
 ];
 
@@ -398,7 +479,7 @@ export const MOCK_REVISITS: RevisitSchedule[] = [
   },
 ];
 
-export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
+export const INITIAL_MOCK_AUDIT_LOGS: AuditLogEntry[] = [
   {
     id: 'AUD-7001',
     jobId: 'JOB-AC-2041',
@@ -419,7 +500,7 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
     channel: 'VOICE_AGENT',
     action: 'record_visit',
     outcome: 'SUCCESS',
-    summary: 'Recorded incomplete visit report VR-501 citing shorted compressor windings.',
+    summary: 'Recorded incomplete visit report VR-501 citing shorted AC compressor windings.',
   },
   {
     id: 'AUD-7003',
@@ -441,7 +522,8 @@ export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
     channel: 'VOICE_AGENT',
     action: 'create_purchase_request',
     outcome: 'SUCCESS',
-    summary: 'Created PR-9012 for 1x CMP-VLT-15T-R32 (INR 7,850) and routed for manager approval.',
+    summary:
+      'Created PR-9012 for 1x CMP-VLT-15T-R32 (INR 7,850) and routed for manager approval.',
   },
   {
     id: 'AUD-6989',
@@ -489,8 +571,10 @@ export const MOCK_SLA_ALERTS: SlaAlert[] = [
     status: 'OPEN',
     slaDeadlineIso: '2026-12-05T18:30:00+05:30',
     hoursRemaining: 2.5,
-    delayReason: 'Outdoor PCB out of stock; purchase request PR-9013 awaiting manager decision.',
-    recommendedAction: 'Review PR-9013 immediately and confirm next-day slot with customer.',
+    delayReason:
+      'Outdoor PCB out of stock; purchase request PR-9013 awaiting manager decision.',
+    recommendedAction:
+      'Review PR-9013 immediately and confirm next-day slot with customer.',
     createdAtIso: '2026-12-05T12:15:00+05:30',
   },
   {
@@ -503,8 +587,10 @@ export const MOCK_SLA_ALERTS: SlaAlert[] = [
     status: 'OPEN',
     slaDeadlineIso: '2026-12-06T12:00:00+05:30',
     hoursRemaining: 19.5,
-    delayReason: 'Compatible R32 compressor unavailable in depot; pending approval on PR-9012.',
-    recommendedAction: 'Approve PR-9012 before 4:00 PM supplier cutoff to protect tomorrow morning revisit.',
+    delayReason:
+      'Compatible R32 compressor unavailable in depot; pending approval on PR-9012.',
+    recommendedAction:
+      'Approve PR-9012 before 4:00 PM supplier cutoff to protect tomorrow morning revisit.',
     createdAtIso: '2026-12-05T11:30:00+05:30',
   },
   {

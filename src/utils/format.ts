@@ -6,6 +6,7 @@ import type {
   PurchaseRequestStatus,
   SlaSeverity,
   StockAvailability,
+  VisitOutcome,
 } from '@/src/types/domain';
 
 const inrFormatter = new Intl.NumberFormat('en-IN', {
@@ -57,6 +58,21 @@ export function formatJobStatus(status: JobStatus): string {
     case 'COMPLETED':
       return 'Completed';
   }
+}
+
+export function formatVisitOutcome(outcome: VisitOutcome): string {
+  switch (outcome) {
+    case 'COMPLETED':
+      return 'Repair completed';
+    case 'INCOMPLETE':
+      return 'Repair incomplete';
+    case 'FURTHER_DIAGNOSIS_REQUIRED':
+      return 'Further diagnosis required';
+  }
+}
+
+export function formatWarrantyStatus(status: 'IN_WARRANTY' | 'OUT_OF_WARRANTY'): string {
+  return status === 'IN_WARRANTY' ? 'In warranty' : 'Out of warranty';
 }
 
 export function formatPriority(priority: JobPriority): string {

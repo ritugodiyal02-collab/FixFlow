@@ -12,7 +12,10 @@ export type JobStatus =
   | 'REVISIT_SCHEDULED'
   | 'COMPLETED';
 
-export type VisitOutcome = 'COMPLETED' | 'INCOMPLETE' | 'CUSTOMER_UNAVAILABLE';
+export type VisitOutcome =
+  | 'COMPLETED'
+  | 'INCOMPLETE'
+  | 'FURTHER_DIAGNOSIS_REQUIRED';
 
 export type StockAvailability = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'INCOMPATIBLE';
 
@@ -31,6 +34,7 @@ export type SlaAlertStatus = 'OPEN' | 'RESOLVED';
 export interface CustomerSummary {
   id: string;
   name: string;
+  phone: string;
   locality: string;
   city: string;
   addressLine: string;
@@ -68,18 +72,64 @@ export interface ServiceJob {
   hasOpenSlaAlert: boolean;
 }
 
+export interface SparePartCatalogItem {
+  sku: string;
+  name: string;
+  category: ApplianceCategory;
+  compatibleModels: string[];
+}
+
 export interface VisitReport {
   id: string;
   jobId: string;
   technicianId: string;
+  technicianName: string;
+  visitDateTimeIso: string;
   outcome: VisitOutcome;
   workPerformed: string;
+  observations: string;
   diagnosis: string;
+  incompleteReason?: string;
   requiredPartSku?: string;
   requiredPartName?: string;
   requiredQuantity?: number;
+  additionalNotes?: string;
   recordedAtIso: string;
   sourceChannel: AuditActorChannel;
+}
+
+export interface CreateVisitReportInput {
+  technicianId: string;
+  technicianName: string;
+  visitDateTimeIso: string;
+  workPerformed: string;
+  observations: string;
+  diagnosis: string;
+  outcome: VisitOutcome;
+  incompleteReason?: string;
+  requiredPartSku?: string;
+  requiredPartName?: string;
+  requiredQuantity?: number | null;
+  additionalNotes?: string;
+}
+
+export type VisitReportFieldErrors = Partial<
+  Record<
+    | 'visitDateTimeIso'
+    | 'workPerformed'
+    | 'observations'
+    | 'diagnosis'
+    | 'outcome'
+    | 'incompleteReason'
+    | 'requiredPartName'
+    | 'requiredQuantity',
+    string
+  >
+>;
+
+export interface SubmitVisitReportResult {
+  visitReport: VisitReport;
+  jobDetail: ServiceJobDetail;
 }
 
 export interface InventoryCheckSummary {

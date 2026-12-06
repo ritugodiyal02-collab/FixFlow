@@ -1,4 +1,5 @@
 import { AuditTimeline } from '@/src/components/domain/AuditTimeline';
+import { VisitHistoryList } from '@/src/components/domain/VisitHistoryList';
 import { Drawer } from '@/src/components/ui/Drawer';
 import { ErrorState, LoadingSkeleton } from '@/src/components/ui/StateBlocks';
 import {
@@ -52,6 +53,9 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
               <dd className="mt-0.5 font-medium text-slate-900">
                 {detailState.data.job.customer.name}
               </dd>
+              <dd className="text-xs font-mono text-slate-600 tabular-nums">
+                {detailState.data.job.customer.phone}
+              </dd>
               <dd className="text-xs text-slate-500">{detailState.data.job.customer.locality}</dd>
             </div>
             <div>
@@ -64,6 +68,16 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
               </dd>
             </div>
           </dl>
+
+          <div className="border-t border-slate-100 pt-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-900">Visit history</h3>
+              <span className="font-mono text-xs text-slate-500 tabular-nums">
+                {detailState.data.visitReports.length}
+              </span>
+            </div>
+            <VisitHistoryList reports={detailState.data.visitReports} compact />
+          </div>
 
           {detailState.data.latestInventoryCheck && (
             <div className="border-t border-slate-100 pt-4 space-y-1.5">

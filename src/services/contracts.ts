@@ -1,9 +1,13 @@
 import type {
+  ApplianceCategory,
+  CreateVisitReportInput,
   ManagerDashboardSummary,
   PurchaseRequest,
   ServiceJob,
   ServiceJobDetail,
   SlaAlert,
+  SparePartCatalogItem,
+  SubmitVisitReportResult,
 } from '@/src/types/domain';
 
 export interface QueryOptions {
@@ -14,6 +18,15 @@ export interface JobsServiceContract {
   listTechnicianJobs(technicianId: string, options?: QueryOptions): Promise<ServiceJob[]>;
   listAllJobs(options?: QueryOptions): Promise<ServiceJob[]>;
   getJobDetail(jobId: string, options?: QueryOptions): Promise<ServiceJobDetail>;
+  listSpareParts(
+    category?: ApplianceCategory,
+    options?: QueryOptions,
+  ): Promise<SparePartCatalogItem[]>;
+  submitVisitReport(
+    jobId: string,
+    input: CreateVisitReportInput,
+    options?: QueryOptions,
+  ): Promise<SubmitVisitReportResult>;
 }
 
 export interface ApprovalsServiceContract {
