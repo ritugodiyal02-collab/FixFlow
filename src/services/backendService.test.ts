@@ -19,6 +19,23 @@ test('service registry defaults to the mock implementation', () => {
   assert.equal(dataServices, mockServices);
 });
 
+test('backend revisit service reports unavailable without crashing job detail', async () => {
+  const availability = await backendServices.revisits.getAvailableSlots('JOB-1');
+
+  assert.equal(availability.eligibility.eligible, false);
+  assert.equal(availability.eligibility.code, 'BACKEND_UNAVAILABLE');
+  assert.deepEqual(availability.slots, []);
+  await assert.rejects(
+    backendServices.revisits.scheduleRevisit('JOB-1', {
+      slotId: 'SLOT-1',
+      technicianId: 'TECH-1',
+      technicianName: 'Technician One',
+    }),
+    (error: unknown) =>
+      error instanceof ApiError && error.code === 'REVISIT_SCHEDULING_UNAVAILABLE',
+  );
+});
+
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     headers: { 'Content-Type': 'application/json' },

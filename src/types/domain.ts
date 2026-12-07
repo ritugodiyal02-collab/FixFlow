@@ -246,7 +246,8 @@ export type RevisitEligibilityCode =
   | 'JOB_COMPLETED'
   | 'PENDING_APPROVAL_BLOCKED'
   | 'REJECTED_PURCHASE_BLOCKED'
-  | 'INCOMPLETE_VISIT_REQUIRED';
+  | 'INCOMPLETE_VISIT_REQUIRED'
+  | 'BACKEND_UNAVAILABLE';
 
 export interface RevisitEligibility {
   eligible: boolean;

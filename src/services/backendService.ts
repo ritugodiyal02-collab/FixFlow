@@ -9,6 +9,7 @@ import type {
   InventoryPart,
   ManagerDashboardSummary,
   PurchaseRequest,
+  RevisitEligibility,
   ServiceJob,
   ServiceJobDetail,
   SlaAlert,
@@ -242,6 +243,25 @@ export const backendServices: FixFlowDataServices = {
       return apiClient.get<ManagerDashboardSummary>(
         '/api/dashboard/summary',
         requestOptions(options),
+      );
+    },
+  },
+
+  revisits: {
+    async getAvailableSlots() {
+      const eligibility: RevisitEligibility = {
+        eligible: false,
+        code: 'BACKEND_UNAVAILABLE',
+        reason: 'Revisit scheduling is not available in persisted backend mode yet.',
+      };
+      return { eligibility, slots: [] };
+    },
+
+    async scheduleRevisit() {
+      throw new ApiError(
+        'Revisit scheduling is not available in persisted backend mode yet.',
+        501,
+        'REVISIT_SCHEDULING_UNAVAILABLE',
       );
     },
   },
