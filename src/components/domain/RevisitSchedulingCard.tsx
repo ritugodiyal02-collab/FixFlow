@@ -13,6 +13,7 @@ interface RevisitSchedulingCardProps {
   technicianId: string;
   technicianName: string;
   onScheduled: (result: ScheduleRevisitResult) => void;
+  embedded?: boolean;
 }
 
 export function RevisitSchedulingCard({
@@ -20,6 +21,7 @@ export function RevisitSchedulingCard({
   technicianId,
   technicianName,
   onScheduled,
+  embedded = false,
 }: RevisitSchedulingCardProps) {
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
   const [notes, setNotes] = useState('');
@@ -82,17 +84,23 @@ export function RevisitSchedulingCard({
   return (
     <section
       aria-label="Revisit scheduling"
-      className="rounded-xl border border-slate-200 bg-white p-5 space-y-4"
+      className={
+        embedded
+          ? 'space-y-3.5'
+          : 'rounded-xl border border-slate-200 bg-white p-5 space-y-4'
+      }
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <CalendarClock className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-slate-900">Revisit scheduling</h2>
+      {!embedded && (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarClock className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-slate-900">Revisit scheduling</h2>
+          </div>
+          {detail.revisit && (
+            <StatusText label={formatRevisitStatus(detail.revisit.status)} tone="success" />
+          )}
         </div>
-        {detail.revisit && (
-          <StatusText label={formatRevisitStatus(detail.revisit.status)} tone="success" />
-        )}
-      </div>
+      )}
 
       {detail.revisit ? (
         <div className="space-y-3 text-sm">

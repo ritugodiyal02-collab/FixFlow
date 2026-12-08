@@ -1,398 +1,543 @@
-import { Check, Mic, MicOff, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useAuth } from '@/src/auth/AuthContext';
+import {
+  AlertCircle,
+  Check,
+  ClipboardCheck,
+  ClipboardPlus,
+  Loader2,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Trash2,
+  Volume2,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import {
+  GuidedDiagnosisPanel,
+  type DiagnosisCheckState,
+} from '@/src/components/domain/GuidedDiagnosisPanel';
 import { Button } from '@/src/components/ui/Button';
-import { appConfig } from '@/src/config/env';
+import type {
+  GeminiLiveSessionState,
+  VoiceActivityState,
+} from '@/src/hooks/useGeminiLiveSession';
+import type { ServiceJob } from '@/src/types/domain';
+import type { GuidedDiagnosisStep } from '@/src/utils/technicianWorkflow';
+import { formatDateTime } from '@/src/utils/format';
 
 interface VoiceReportingCardProps {
-  jobId: string;
-  onVisitRecorded?: () => void;
+  job: ServiceJob;
+  liveSession: GeminiLiveSessionState;
+  diagnosisSteps: GuidedDiagnosisStep[];
+  diagnosisStates: Record<string, DiagnosisCheckState>;
+  onUpdateDiagnosisState: (stepId: string, nextState: DiagnosisCheckState) => void;
+  onOpenManualReport: () => void;
 }
 
-interface VisitPreview {
-  visitDateTimeIso: string;
-  workPerformed: string;
-  observations: string;
-  diagnosis: string;
-  outcome: string;
-  incompleteReason?: string | null;
-  requiredPartName?: string | null;
-  requiredQuantity?: number | null;
-  additionalNotes?: string | null;
+export const VOICE_STATE_DISPLAY: Record<
+  VoiceActivityState,
+  { label: string; toneClass: string; showLiveDot: boolean }
+> = {
+  disconnected: {
+    label: 'Disconnected',
+    toneClass: 'text-slate-600',
+    showLiveDot: false,
+  },
+  connecting: {
+    label: 'Connecting',
+    toneClass: 'text-blue-700',
+    showLiveDot: false,
+  },
+  listening: {
+    label: 'Listening',
+    toneClass: 'text-emerald-700',
+    showLiveDot: true,
+  },
+  speaking: {
+    label: 'AI speaking',
+    toneClass: 'text-blue-700',
+    showLiveDot: true,
+  },
+  muted: {
+    label: 'Mic muted',
+    toneClass: 'text-amber-700',
+    showLiveDot: false,
+  },
+  awaiting_confirmation: {
+    label: 'Confirm on screen',
+    toneClass: 'text-amber-700',
+    showLiveDot: false,
+  },
+  error: {
+    label: 'Connection error',
+    toneClass: 'text-red-700',
+    showLiveDot: false,
+  },
+};
+
+export function VoiceStateIcon({ state }: { state: VoiceActivityState }) {
+  const iconClass = 'h-4 w-4 shrink-0';
+  switch (state) {
+    case 'connecting':
+      return <Loader2 className={`${iconClass} animate-spin`} aria-hidden="true" />;
+    case 'listening':
+      return <Mic className={iconClass} aria-hidden="true" />;
+    case 'speaking':
+      return <Volume2 className={iconClass} aria-hidden="true" />;
+    case 'muted':
+      return <MicOff className={iconClass} aria-hidden="true" />;
+    case 'awaiting_confirmation':
+      return <ClipboardCheck className={iconClass} aria-hidden="true" />;
+    case 'error':
+      return <AlertCircle className={iconClass} aria-hidden="true" />;
+    case 'disconnected':
+      return <WifiOff className={iconClass} aria-hidden="true" />;
+  }
 }
 
-interface PendingReport {
-  confirmationId: string;
-  report: VisitPreview;
-  technician: string;
-}
+export function VoiceReportingCard({
+  job,
+  liveSession,
+  diagnosisSteps,
+  diagnosisStates,
+  onUpdateDiagnosisState,
+  onOpenManualReport,
+}: VoiceReportingCardProps) {
+  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const {
+    connectionState,
+    voiceState,
+    statusMessage,
+    isMuted,
+    micLevel,
+    transcript,
+    pendingReport,
+    pendingAction,
+    isConfirming,
+    errorMessage,
+    savedMessage,
+    isBackendMode,
+    canStartSession,
+    startSession,
+    stopSession,
+    toggleMute,
+    confirmReport,
+    confirmAction,
+    clearTranscript,
+  } = liveSession;
 
-interface PendingActionConfirmation {
-  confirmationId: string;
-  action: string;
-  jobId: string;
-  summary: string;
-  message: string;
-}
+  const isRunning = connectionState === 'connecting' || connectionState === 'connected';
+  const stateDisplay = VOICE_STATE_DISPLAY[voiceState];
+  const applianceSummary = `${job.appliance.brand} ${job.appliance.modelNumber}`;
 
-interface TranscriptLine {
-  speaker: 'input' | 'output';
-  text: string;
-}
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [transcript.length, pendingReport, pendingAction]);
 
-type VoiceStatus = 'idle' | 'connecting' | 'recording' | 'error';
-
-function resampleToPcm16(samples: Float32Array, sampleRate: number): ArrayBuffer {
-  const ratio = sampleRate / 16_000;
-  const outputLength = Math.floor(samples.length / ratio);
-  const buffer = new ArrayBuffer(outputLength * 2);
-  const view = new DataView(buffer);
-
-  for (let outputIndex = 0; outputIndex < outputLength; outputIndex += 1) {
-    const start = Math.floor(outputIndex * ratio);
-    const end = Math.min(Math.floor((outputIndex + 1) * ratio), samples.length);
-    let total = 0;
-    for (let inputIndex = start; inputIndex < end; inputIndex += 1) {
-      total += samples[inputIndex];
-    }
-    const average = end > start ? total / (end - start) : 0;
-    const clipped = Math.max(-1, Math.min(1, average));
-    view.setInt16(outputIndex * 2, clipped < 0 ? clipped * 0x8000 : clipped * 0x7fff, true);
-  }
-
-  return buffer;
-}
-
-export function VoiceReportingCard({ jobId, onVisitRecorded }: VoiceReportingCardProps) {
-  const { user } = useAuth();
-  const [status, setStatus] = useState<VoiceStatus>('idle');
-  const [statusMessage, setStatusMessage] = useState('Ready to connect');
-  const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
-  const [pendingReport, setPendingReport] = useState<PendingReport | null>(null);
-  const [pendingAction, setPendingAction] = useState<PendingActionConfirmation | null>(null);
-  const [isConfirming, setIsConfirming] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
-  const socketRef = useRef<WebSocket | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const contextRef = useRef<AudioContext | null>(null);
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
-  const playbackRef = useRef<Set<AudioBufferSourceNode>>(new Set());
-  const pendingRef = useRef(false);
-
-  function releaseAudio() {
-    processorRef.current?.disconnect();
-    sourceRef.current?.disconnect();
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    playbackRef.current.forEach((source) => source.stop());
-    playbackRef.current.clear();
-    processorRef.current = null;
-    sourceRef.current = null;
-    streamRef.current = null;
-    const context = contextRef.current;
-    contextRef.current = null;
-    if (context && context.state !== 'closed') void context.close();
-  }
-
-  function stopSession() {
-    releaseAudio();
-    pendingRef.current = false;
-    const socket = socketRef.current;
-    socketRef.current = null;
-    if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
-    setStatus('idle');
-    setStatusMessage('Session stopped');
-    setPendingReport(null);
-    setIsConfirming(false);
-  }
-
-  useEffect(() => () => {
-    releaseAudio();
-    socketRef.current?.close();
-  }, []);
-
-  function playPcm(base64Data: string) {
-    const context = contextRef.current;
-    if (!context) return;
-    const binary = atob(base64Data);
-    const pcm = new DataView(new ArrayBuffer(binary.length));
-    for (let index = 0; index < binary.length; index += 1) {
-      pcm.setUint8(index, binary.charCodeAt(index));
-    }
-    const frameCount = Math.floor(binary.length / 2);
-    const audio = context.createBuffer(1, frameCount, 24_000);
-    const channel = audio.getChannelData(0);
-    for (let index = 0; index < frameCount; index += 1) {
-      channel[index] = pcm.getInt16(index * 2, true) / 0x8000;
-    }
-    const source = context.createBufferSource();
-    source.buffer = audio;
-    source.connect(context.destination);
-    playbackRef.current.add(source);
-    source.onended = () => playbackRef.current.delete(source);
-    source.start();
-  }
-
-  function handleServerMessage(raw: string) {
-    let message: Record<string, unknown>;
-    try {
-      message = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-
-    if (message.type === 'audio_reset') {
-      playbackRef.current.forEach((source) => source.stop());
-      playbackRef.current.clear();
-      setTranscript((current) => current.filter((line) => line.speaker === 'input'));
-    } else if (message.type === 'status') {
-      if (message.status === 'connected') {
-        setStatus('recording');
-        setStatusMessage('Connected · listening in Hindi and English');
-      } else if (message.status === 'connecting') {
-        setStatusMessage('Opening Gemini Live session…');
-      } else if (message.status === 'error') {
-        setStatus('error');
-        setStatusMessage('Connection failed');
-        setErrorMessage(String(message.message ?? 'Voice session failed.'));
-        releaseAudio();
-      }
-    } else if (message.type === 'transcription') {
-      const speaker = message.speaker === 'output' ? 'output' : 'input';
-      const text = String(message.text ?? '').trim();
-      if (text) setTranscript((current) => [...current.slice(-7), { speaker, text }]);
-    } else if (message.type === 'audio' && typeof message.data === 'string') {
-      playPcm(message.data);
-    } else if (message.type === 'report_preview') {
-      pendingRef.current = true;
-      setPendingReport({
-        confirmationId: String(message.confirmationId),
-        report: message.report as VisitPreview,
-        technician: String(message.technician ?? 'Technician'),
-      });
-      setIsConfirming(false);
-    } else if (message.type === 'action_confirmation') {
-      pendingRef.current = true;
-      setPendingAction({
-        confirmationId: String(message.confirmationId),
-        action: String(message.action),
-        jobId: String(message.jobId),
-        summary: String(message.summary),
-        message: String(message.message),
-      });
-      setIsConfirming(false);
-    } else if (message.type === 'visit_recorded') {
-      pendingRef.current = false;
-      const visitReport = message.visitReport as { id?: string } | undefined;
-      setSavedMessage(`Visit ${visitReport?.id ?? ''} saved successfully.`.trim());
-      setPendingReport(null);
-      setIsConfirming(false);
-      onVisitRecorded?.();
-    } else if (message.type === 'job_status_updated') {
-      pendingRef.current = false;
-      const job = message.job as { status?: string } | undefined;
-      setSavedMessage(`Job status updated to ${job?.status ?? 'completed'}.`);
-      setPendingAction(null);
-      setIsConfirming(false);
-      onVisitRecorded?.();
-    } else if (message.type === 'report_cancelled' || message.type === 'confirmation_cancelled') {
-      pendingRef.current = false;
-      setPendingReport(null);
-      setPendingAction(null);
-      setIsConfirming(false);
-    } else if (message.type === 'error') {
-      setErrorMessage(String(message.message ?? 'Voice request failed.'));
-      setIsConfirming(false);
-    }
-  }
-
-  async function startSession() {
-    setErrorMessage(null);
-    setSavedMessage(null);
-    setTranscript([]);
-    setStatus('connecting');
-    setStatusMessage('Requesting microphone access…');
-
-    try {
-      if (appConfig.dataSourceMode !== 'backend') {
-        throw new Error('Voice reporting is available only in backend mode.');
-      }
-      if (user?.role !== 'technician') {
-        throw new Error('Select the demo technician workspace to start voice reporting.');
-      }
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error('Microphone capture requires HTTPS or localhost.');
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
-      streamRef.current = stream;
-      const context = new AudioContext();
-      contextRef.current = context;
-      await context.resume();
-
-      const socketUrl = `${appConfig.wsBaseUrl}/ws/voice/${encodeURIComponent(jobId)}?demoRole=technician`;
-      const socket = new WebSocket(socketUrl);
-      socket.binaryType = 'arraybuffer';
-      socketRef.current = socket;
-      socket.onmessage = (event: MessageEvent<string>) => handleServerMessage(event.data);
-      socket.onerror = () => {
-        setErrorMessage('Could not connect to the voice service.');
-        setStatus('error');
-        setStatusMessage('Connection failed');
-      };
-      socket.onclose = () => {
-        if (socketRef.current === socket) {
-          socketRef.current = null;
-          releaseAudio();
-          setStatus((current) => current === 'error' ? 'error' : 'idle');
-          setStatusMessage((current) => current === 'Connection failed' ? current : 'Disconnected');
-        }
-      };
-      socket.onopen = () => {
-        const source = context.createMediaStreamSource(stream);
-        const processor = context.createScriptProcessor(4096, 1, 1);
-        processor.onaudioprocess = (event) => {
-          if (socket.readyState !== WebSocket.OPEN || pendingRef.current) return;
-          socket.send(resampleToPcm16(event.inputBuffer.getChannelData(0), context.sampleRate));
-        };
-        source.connect(processor);
-        processor.connect(context.destination);
-        sourceRef.current = source;
-        processorRef.current = processor;
-      };
-    } catch (error) {
-      releaseAudio();
-      socketRef.current?.close();
-      socketRef.current = null;
-      setStatus('error');
-      setStatusMessage('Unable to start');
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to start voice reporting.');
-    }
-  }
-
-  function confirmReport(approved: boolean) {
-    if (!pendingReport || socketRef.current?.readyState !== WebSocket.OPEN) return;
-    setIsConfirming(true);
-    socketRef.current.send(JSON.stringify({
-      type: 'confirm_visit',
-      confirmationId: pendingReport.confirmationId,
-      approved,
-    }));
-  }
-
-  function confirmAction(approved: boolean) {
-    if (!pendingAction || socketRef.current?.readyState !== WebSocket.OPEN) return;
-    setIsConfirming(true);
-    socketRef.current.send(JSON.stringify({
-      type: 'confirm_action',
-      confirmationId: pendingAction.confirmationId,
-      approved,
-    }));
-  }
-
-  const isBackendMode = appConfig.dataSourceMode === 'backend';
-  const isTechnician = user?.role === 'technician';
-  const isRunning = status === 'connecting' || status === 'recording';
+  const meterBars = [0.18, 0.34, 0.5, 0.68, 0.84, 0.68, 0.5, 0.34, 0.18];
 
   return (
-    <section aria-label="Voice visit reporting" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600">
-            <Mic className="h-5 w-5" aria-hidden="true" />
+    <section
+      aria-label="Gemini Live voice assistant"
+      className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3.5"
+    >
+      {/* Unified Header + Primary Voice Control Bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+              voiceState === 'listening'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                : voiceState === 'speaking'
+                  ? 'border-blue-300 bg-blue-50 text-blue-700'
+                  : voiceState === 'connecting'
+                    ? 'border-blue-200 bg-slate-50 text-blue-700'
+                    : voiceState === 'error'
+                      ? 'border-red-200 bg-red-50 text-red-700'
+                      : 'border-slate-200 bg-slate-50 text-slate-600'
+            }`}
+          >
+            <VoiceStateIcon state={voiceState} />
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Voice visit report</h2>
-            <p className="mt-0.5 text-xs text-slate-600">Hindi · English · Demo only</p>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <h2 className="text-base font-semibold tracking-tight text-slate-900">
+                Gemini Live Assistant
+              </h2>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span
+                aria-live="polite"
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${stateDisplay.toneClass}`}
+              >
+                {stateDisplay.showLiveDot && (
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      voiceState === 'speaking' ? 'bg-blue-600' : 'bg-emerald-600'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{stateDisplay.label}</span>
+              </span>
+            </div>
+
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+              <span className="truncate max-w-[230px]">{statusMessage}</span>
+              <span aria-hidden="true">·</span>
+              <span>Hindi / English</span>
+              <span aria-hidden="true">·</span>
+              <div
+                aria-label="Microphone audio input level"
+                className="inline-flex h-3 items-end gap-0.5"
+              >
+                {meterBars.map((threshold, index) => {
+                  const active =
+                    voiceState === 'listening' && micLevel >= threshold * 0.45;
+                  const speakingBar = voiceState === 'speaking';
+                  const heightClass = active
+                    ? micLevel * threshold > 0.45
+                      ? 'h-3'
+                      : micLevel * threshold > 0.25
+                        ? 'h-2.5'
+                        : 'h-2'
+                    : speakingBar
+                      ? threshold >= 0.68
+                        ? 'h-3'
+                        : threshold >= 0.34
+                          ? 'h-2'
+                          : 'h-1.5'
+                      : 'h-1';
+                  return (
+                    <span
+                      key={index}
+                      className={`w-1 rounded-xs transition-opacity duration-100 ${heightClass} ${
+                        active
+                          ? 'bg-emerald-600'
+                          : speakingBar
+                            ? 'bg-blue-600/70'
+                            : 'bg-slate-300'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
-        <span className={`mt-1 inline-flex items-center gap-1.5 text-xs font-medium ${status === 'recording' ? 'text-emerald-700' : status === 'error' ? 'text-red-700' : 'text-slate-500'}`}>
-          <span className={`h-2 w-2 rounded-full ${status === 'recording' ? 'bg-emerald-600' : status === 'error' ? 'bg-red-600' : 'bg-slate-400'}`} aria-hidden="true" />
-          {statusMessage}
-        </span>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!isRunning ? (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => void startSession()}
+              disabled={!canStartSession}
+              className="w-full sm:w-auto"
+            >
+              <Mic className="h-4 w-4" aria-hidden="true" />
+              <span>Start Gemini Live</span>
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={toggleMute}
+                disabled={connectionState !== 'connected' || Boolean(pendingReport || pendingAction)}
+                aria-pressed={isMuted}
+              >
+                {isMuted ? (
+                  <>
+                    <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Unmute</span>
+                  </>
+                ) : (
+                  <>
+                    <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Mute</span>
+                  </>
+                )}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={stopSession}>
+                <PhoneOff className="h-3.5 w-3.5 text-red-700" aria-hidden="true" />
+                <span>End</span>
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
-      {!isBackendMode && <p className="text-xs leading-relaxed text-amber-800">Voice reporting needs backend mode. Mock mode remains unchanged.</p>}
-      {errorMessage && <p role="alert" className="text-xs leading-relaxed text-red-700">{errorMessage}</p>}
-      {savedMessage && <p role="status" className="text-xs leading-relaxed text-emerald-700">{savedMessage}</p>}
-
-      {!isRunning ? (
-        <Button
-          variant="primary"
-          className="w-full"
-          onClick={() => void startSession()}
-          disabled={!isBackendMode || !isTechnician}
-        >
-          <Mic className="h-4 w-4" aria-hidden="true" />
-          <span>Start voice report</span>
-        </Button>
-      ) : (
-        <Button variant="secondary" className="w-full" onClick={stopSession}>
-          <MicOff className="h-4 w-4" aria-hidden="true" />
-          <span>End session</span>
-        </Button>
+      {!isBackendMode && (
+        <p className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-xs text-amber-900 leading-snug">
+          Live voice requires backend mode (<span className="font-mono">VITE_DATA_SOURCE=backend</span>).
+          Guided diagnosis, workflow status, and manual visit reporting remain active.
+        </p>
       )}
 
+      {errorMessage && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-700 leading-snug"
+        >
+          {errorMessage}
+        </p>
+      )}
+
+      {savedMessage && (
+        <p
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800 leading-snug"
+        >
+          {savedMessage}
+        </p>
+      )}
+
+      {/* Inline Confirmation: Staged Visit Report */}
       {pendingReport && (
-        <div className="space-y-3 border-t border-slate-200 pt-4" aria-label="Review extracted visit report">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">Review before saving</h3>
-            <p className="mt-0.5 text-xs text-slate-600">Prepared for {pendingReport.technician} · {jobId}</p>
+        <div
+          aria-label="Review extracted visit report"
+          className="rounded-xl border border-amber-300 bg-amber-50/40 p-3.5 space-y-3"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Confirm voice visit report before saving
+              </h3>
+              <p className="text-xs text-slate-600">
+                {pendingReport.technician} · {job.id} · Mic paused during review
+              </p>
+            </div>
+            <span className="text-xs font-medium text-amber-800 whitespace-nowrap">
+              Action required
+            </span>
           </div>
-          <dl className="grid gap-2 text-xs sm:grid-cols-2">
-            <div><dt className="font-medium text-slate-500">Outcome</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.outcome}</dd></div>
-            <div><dt className="font-medium text-slate-500">Visit time</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.visitDateTimeIso}</dd></div>
-            <div><dt className="font-medium text-slate-500">Work performed</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.workPerformed}</dd></div>
-            <div><dt className="font-medium text-slate-500">Observations</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.observations}</dd></div>
-            <div><dt className="font-medium text-slate-500">Diagnosis</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.diagnosis}</dd></div>
-            {pendingReport.report.incompleteReason && <div><dt className="font-medium text-slate-500">Incomplete reason</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.incompleteReason}</dd></div>}
-            {pendingReport.report.requiredPartName && <div><dt className="font-medium text-slate-500">Required part</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.requiredPartName} · Qty {pendingReport.report.requiredQuantity}</dd></div>}
-            {pendingReport.report.additionalNotes && <div><dt className="font-medium text-slate-500">Notes</dt><dd className="mt-0.5 text-slate-900">{pendingReport.report.additionalNotes}</dd></div>}
+
+          <dl className="grid gap-2 border-t border-amber-200/70 pt-2.5 text-xs sm:grid-cols-2">
+            <div>
+              <dt className="font-medium text-slate-500">Outcome</dt>
+              <dd className="font-medium text-slate-900">{pendingReport.report.outcome}</dd>
+            </div>
+            <div>
+              <dt className="font-medium text-slate-500">Visit time</dt>
+              <dd className="font-mono text-slate-900 tabular-nums">
+                {formatDateTime(pendingReport.report.visitDateTimeIso)}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium text-slate-500">Work performed</dt>
+              <dd className="text-slate-900 leading-snug">{pendingReport.report.workPerformed}</dd>
+            </div>
+            <div>
+              <dt className="font-medium text-slate-500">Observations</dt>
+              <dd className="text-slate-900 leading-snug">{pendingReport.report.observations}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="font-medium text-slate-500">Diagnosis</dt>
+              <dd className="text-slate-900 leading-snug">{pendingReport.report.diagnosis}</dd>
+            </div>
+            {pendingReport.report.incompleteReason && (
+              <div className="sm:col-span-2">
+                <dt className="font-medium text-slate-500">Incomplete reason</dt>
+                <dd className="text-slate-900 leading-snug">
+                  {pendingReport.report.incompleteReason}
+                </dd>
+              </div>
+            )}
+            {pendingReport.report.requiredPartName && (
+              <div className="sm:col-span-2">
+                <dt className="font-medium text-slate-500">Required spare part</dt>
+                <dd className="text-slate-900">
+                  {pendingReport.report.requiredPartName}
+                  {pendingReport.report.requiredPartSku && (
+                    <span className="ml-1 font-mono text-slate-600">
+                      ({pendingReport.report.requiredPartSku})
+                    </span>
+                  )}{' '}
+                  · Qty{' '}
+                  <span className="font-mono font-medium tabular-nums">
+                    {pendingReport.report.requiredQuantity ?? 1}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {pendingReport.report.additionalNotes && (
+              <div className="sm:col-span-2">
+                <dt className="font-medium text-slate-500">Notes</dt>
+                <dd className="text-slate-800 leading-snug">
+                  {pendingReport.report.additionalNotes}
+                </dd>
+              </div>
+            )}
           </dl>
-          <div className="flex gap-2">
-            <Button variant="primary" className="flex-1" onClick={() => confirmReport(true)} disabled={isConfirming}>
-              <Check className="h-4 w-4" aria-hidden="true" />
-              <span>{isConfirming ? 'Saving…' : 'Confirm and save'}</span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => confirmReport(true)}
+              disabled={isConfirming}
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isConfirming ? 'Saving...' : 'Confirm & save report'}</span>
             </Button>
-            <Button variant="secondary" onClick={() => confirmReport(false)} disabled={isConfirming} aria-label="Cancel report">
-              <X className="h-4 w-4" aria-hidden="true" />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => confirmReport(false)}
+              disabled={isConfirming}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cancel</span>
             </Button>
           </div>
         </div>
       )}
 
+      {/* Inline Confirmation: Job Completion */}
       {pendingAction && (
-        <div className="space-y-3 border-t border-slate-200 pt-4" aria-label="Confirm job completion">
+        <div
+          aria-label="Confirm job completion"
+          className="rounded-xl border border-amber-300 bg-amber-50/40 p-3.5 space-y-2.5"
+        >
           <div>
             <h3 className="text-sm font-semibold text-slate-900">Confirm job completion</h3>
-            <p className="mt-0.5 text-xs text-slate-600">{pendingAction.jobId} · {pendingAction.summary}</p>
-            <p className="mt-1 text-xs text-slate-700">{pendingAction.message}</p>
+            <p className="text-xs text-slate-700">
+              <span className="font-mono font-medium">{pendingAction.jobId}</span> ·{' '}
+              {pendingAction.summary}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-600">{pendingAction.message}</p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="primary" className="flex-1" onClick={() => confirmAction(true)} disabled={isConfirming}>
-              <Check className="h-4 w-4" aria-hidden="true" />
-              <span>{isConfirming ? 'Updating…' : 'Confirm completion'}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => confirmAction(true)}
+              disabled={isConfirming}
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isConfirming ? 'Updating...' : 'Confirm completion'}</span>
             </Button>
-            <Button variant="secondary" onClick={() => confirmAction(false)} disabled={isConfirming} aria-label="Cancel status update">
-              <X className="h-4 w-4" aria-hidden="true" />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => confirmAction(false)}
+              disabled={isConfirming}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cancel</span>
             </Button>
           </div>
         </div>
       )}
 
-      {transcript.length > 0 && (
-        <div className="space-y-2 border-t border-slate-200 pt-3" aria-live="polite" aria-label="Live transcription">
-          {transcript.map((line, index) => (
-            <p key={`${index}-${line.speaker}`} className="text-xs leading-relaxed text-slate-700">
-              <span className="font-semibold text-slate-500">{line.speaker === 'input' ? 'You' : 'FixFlow'}: </span>
-              {line.text}
-            </p>
-          ))}
+      {/* Live Conversation Transcript (compact fixed viewport so everything fits above the fold) */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-slate-700">
+            Live conversation transcript
+            {transcript.length > 0 && (
+              <span className="ml-1.5 font-mono font-normal text-slate-500 tabular-nums">
+                ({transcript.length} {transcript.length === 1 ? 'turn' : 'turns'})
+              </span>
+            )}
+          </h3>
+          {transcript.length > 0 && (
+            <button
+              type="button"
+              onClick={clearTranscript}
+              className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 whitespace-nowrap transition-colors"
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              <span>Clear</span>
+            </button>
+          )}
         </div>
-      )}
+
+        <div
+          aria-live="polite"
+          aria-label="Live conversation transcript"
+          className="h-[195px] sm:h-[220px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/40 p-3 space-y-2.5"
+        >
+          {transcript.length === 0 ? (
+            <div className="flex h-full flex-col justify-center space-y-2 text-xs text-slate-600">
+              <p className="font-medium text-slate-800">
+                {isRunning
+                  ? 'Listening — speak naturally in Hindi or English.'
+                  : 'Start Gemini Live to troubleshoot, check depot stock, and log your visit hands-free.'}
+              </p>
+              <ul className="space-y-1 text-slate-600">
+                <li>
+                  · Describe findings on <span className="font-medium text-slate-800">{applianceSummary}</span> for guided fault isolation.
+                </li>
+                <li>
+                  · Ask <span className="font-medium text-slate-800">“Check stock for this part”</span> or{' '}
+                  <span className="font-medium text-slate-800">“Create a purchase request”</span>.
+                </li>
+                <li>
+                  · Say <span className="font-medium text-slate-800">“Prepare my visit report”</span> to review and save in one tap.
+                </li>
+              </ul>
+            </div>
+          ) : (
+            <>
+              {transcript.map((turn) => {
+                const isTechnician = turn.speaker === 'technician';
+                return (
+                  <div
+                    key={turn.id}
+                    className={`flex flex-col ${isTechnician ? 'items-end' : 'items-start'}`}
+                  >
+                    <div
+                      className={`max-w-[90%] rounded-lg border px-3 py-2 text-xs leading-relaxed ${
+                        isTechnician
+                          ? 'border-blue-200 bg-blue-50/75 text-slate-900'
+                          : 'border-slate-200 bg-white text-slate-800'
+                      }`}
+                    >
+                      <div className="mb-0.5 flex items-center justify-between gap-3 text-[11px]">
+                        <span
+                          className={`font-semibold ${
+                            isTechnician ? 'text-blue-800' : 'text-slate-700'
+                          }`}
+                        >
+                          {isTechnician ? 'You' : 'FixFlow AI'}
+                        </span>
+                        <time className="font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                          {formatDateTime(turn.timestampIso)}
+                        </time>
+                      </div>
+                      <p className="whitespace-pre-wrap">{turn.text}</p>
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={transcriptEndRef} />
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Compact Guided Fault Diagnosis */}
+      <GuidedDiagnosisPanel
+        applianceSummary={applianceSummary}
+        steps={diagnosisSteps}
+        stepStates={diagnosisStates}
+        onCycleStepState={onUpdateDiagnosisState}
+        isVoiceActive={voiceState === 'listening' || voiceState === 'speaking'}
+      />
+
+      {/* Compact Secondary Fallback Footer */}
+      <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
+        <p className="text-[11px] text-slate-500">
+          Mutations require explicit on-screen confirmation. Need to type instead?
+        </p>
+        <Button variant="ghost" size="sm" onClick={onOpenManualReport}>
+          <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Manual visit report</span>
+        </Button>
+      </div>
     </section>
   );
 }
