@@ -21,7 +21,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-100/80 p-1"
+      className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border-base bg-panel-bg p-1 shadow-xs"
     >
       {options.map((option) => {
         const isActive = option.value === value;
@@ -32,17 +32,17 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(option.value)}
-            className={`min-h-[36px] sm:min-h-[30px] rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
+            className={`min-h-[36px] sm:min-h-[32px] rounded-lg px-4 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
               isActive
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-tab-selected-bg text-white shadow-md'
+                : 'text-slate-600 hover:text-primary-emerald hover:bg-white/50'
             }`}
           >
             <span>{option.label}</span>
             {option.count !== undefined && (
               <span
-                className={`ml-1.5 font-mono tabular-nums ${
-                  isActive ? 'text-slate-600' : 'text-slate-400'
+                className={`ml-2 font-mono tabular-nums px-1.5 py-0.5 rounded-full text-[10px] ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-500'
                 }`}
               >
                 {option.count}

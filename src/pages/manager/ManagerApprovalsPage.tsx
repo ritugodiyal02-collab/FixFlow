@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, ClipboardCheck, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PurchaseRequestDrawer } from '@/src/components/domain/PurchaseRequestDrawer';
@@ -16,7 +16,7 @@ import { PurchaseStatusText } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
 import { dataServices } from '@/src/services';
 import type { DecidePurchaseRequestResult, PurchaseRequestStatus } from '@/src/types/domain';
-import { formatCurrentTime, formatInr, formatJobStatus } from '@/src/utils/format';
+import { formatInr } from '@/src/utils/format';
 
 type ApprovalFilter = 'ALL' | PurchaseRequestStatus;
 
@@ -24,7 +24,6 @@ export function ManagerApprovalsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<ApprovalFilter>('PENDING_APPROVAL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
   const [lastDecision, setLastDecision] = useState<DecidePurchaseRequestResult | null>(null);
 
   const selectedId = searchParams.get('selected');
@@ -41,7 +40,7 @@ export function ManagerApprovalsPage() {
     return requests.find((item) => item.id === selectedId) ?? null;
   }, [selectedId, requests]);
 
-  // Only widen the tab filter when a deep-linked ?selected= ID changes, never fighting user tab clicks.
+  // Only widen the tab filter when a deep-linked ?selected= ID changes
   useEffect(() => {
     if (!selectedId || !requests) {
       return;
@@ -57,7 +56,7 @@ export function ManagerApprovalsPage() {
     return [
       {
         value: 'PENDING_APPROVAL',
-        label: 'Pending',
+        label: 'In Review',
         count: list.filter((item) => item.status === 'PENDING_APPROVAL').length,
       },
       {
@@ -70,7 +69,7 @@ export function ManagerApprovalsPage() {
         label: 'Rejected',
         count: list.filter((item) => item.status === 'REJECTED').length,
       },
-      { value: 'ALL', label: 'All', count: list.length },
+      { value: 'ALL', label: 'All History' },
     ];
   }, [requests]);
 
@@ -106,30 +105,29 @@ export function ManagerApprovalsPage() {
   function handleRefresh() {
     setLastDecision(null);
     reload();
-    setLastRefreshed(formatCurrentTime());
   }
 
   function handleDecisionComplete(result: DecidePurchaseRequestResult) {
-    setLastRefreshed(null);
     setLastDecision(result);
     setSearchParams({}, { replace: true });
     reload();
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
-        title="Purchase approvals"
-        description="Inspect technician spare-part procurement requests, compatibility checks, and synthetic quotes (mock approval workflow pending FastAPI backend integration)."
+        title="Procurement Control"
+        description="Verify spare-part requests and approve technician procurement orders."
         action={
           <Button
             variant="secondary"
             size="sm"
             onClick={handleRefresh}
             disabled={status === 'loading'}
+            className="bg-white"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Refresh</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`} />
+            <span>Sync Requests</span>
           </Button>
         }
       />
@@ -137,50 +135,42 @@ export function ManagerApprovalsPage() {
       {lastDecision && status === 'success' && (
         <FeedbackBanner
           tone="success"
-          title={`Purchase request ${lastDecision.purchaseRequest.id} ${
-            lastDecision.purchaseRequest.status === 'APPROVED' ? 'approved' : 'rejected'
-          } by ${lastDecision.purchaseRequest.decidedByManagerName ?? 'Service Manager'}`}
-          description={`${
-            lastDecision.purchaseRequest.status === 'REJECTED' &&
-            lastDecision.purchaseRequest.decisionNote
-              ? `Rejection reason: "${lastDecision.purchaseRequest.decisionNote}". `
-              : lastDecision.purchaseRequest.decisionNote
-                ? `Note: "${lastDecision.purchaseRequest.decisionNote}". `
-                : ''
-          }Job ${lastDecision.jobDetail.job.id} status is now ${formatJobStatus(
-            lastDecision.jobDetail.job.status,
-          )}. Updated in the shared in-memory mock approval workflow pending backend integration (no actual purchase or payment executed).`}
+          title={`Order Processed`}
+          description={`Purchase request ${lastDecision.purchaseRequest.id} has been ${lastDecision.purchaseRequest.status.toLowerCase()}.`}
         />
       )}
 
-      {lastRefreshed && status === 'success' && (
-        <FeedbackBanner
-          tone="success"
-          title={`Purchase requests refreshed at ${lastRefreshed}`}
-          description="Loaded synthetic session records from the separated mock service layer."
-        />
-      )}
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SegmentedControl
-          options={filterOptions}
-          value={filter}
-          onChange={setFilter}
-          ariaLabel="Filter purchase requests by status"
-        />
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search PR ID, job, SKU, or technician"
-          ariaLabel="Search purchase requests"
-        />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-card-bg p-4 rounded-2xl border border-border-base shadow-sm">
+        <div className="flex items-center gap-3">
+           <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600">
+              <ClipboardCheck className="h-4 w-4" />
+           </div>
+           <SegmentedControl
+            options={filterOptions}
+            value={filter}
+            onChange={setFilter}
+            ariaLabel="Filter requests"
+          />
+        </div>
+        <div className="flex-1 max-w-sm">
+           <div className="relative group">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 group-focus-within:text-emerald-500 transition-colors z-10" />
+              <SearchInput
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder="Search parts or SKUs..."
+                ariaLabel="Search purchase requests"
+                className="w-full"
+              />
+           </div>
+        </div>
       </div>
 
       {status === 'loading' && <LoadingSkeleton rows={4} variant="table" />}
 
       {status === 'error' && (
         <ErrorState
-          title="Could not load purchase requests"
+          title="Procurement Sync Error"
           message={error ?? 'An unexpected error occurred.'}
           onRetry={reload}
         />
@@ -188,8 +178,8 @@ export function ManagerApprovalsPage() {
 
       {status === 'success' && filteredRequests.length === 0 && (
         <EmptyState
-          title="No matching purchase requests"
-          description="Try switching the status tab or clearing your search query."
+          title="No Requests Pending"
+          description="Try switching filters or clearing your search."
           action={
             <Button
               variant="secondary"
@@ -197,28 +187,29 @@ export function ManagerApprovalsPage() {
                 setFilter('ALL');
                 setSearchQuery('');
               }}
+              className="bg-white font-bold"
             >
-              Show all requests
+              Reset view
             </Button>
           }
         />
       )}
 
       {status === 'success' && filteredRequests.length > 0 && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <section className="overflow-hidden rounded-2xl border border-border-base bg-card-bg shadow-md">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+            <table className="w-full min-w-[780px] text-left text-sm font-medium">
+              <thead className="border-b border-border-base bg-panel-bg text-[10px] font-black uppercase tracking-widest text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Request / Job</th>
-                  <th className="px-4 py-3">Spare Part</th>
-                  <th className="px-4 py-3">Technician</th>
-                  <th className="px-4 py-3">Compatibility</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Estimate</th>
+                  <th className="px-6 py-4">Reference</th>
+                  <th className="px-4 py-4">Component Details</th>
+                  <th className="px-4 py-4">Technician</th>
+                  <th className="px-4 py-4 text-center">OEM Match</th>
+                  <th className="px-4 py-4">Status</th>
+                  <th className="px-6 py-4 text-right">Estimate</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-50">
                 {filteredRequests.map((item) => (
                   <tr
                     key={item.id}
@@ -230,38 +221,37 @@ export function ManagerApprovalsPage() {
                         handleSelect(item.id);
                       }
                     }}
-                    className="cursor-pointer hover:bg-slate-50 focus-visible:bg-slate-50 transition-colors"
+                    className="cursor-pointer hover:bg-emerald-50/20 focus-visible:bg-emerald-50/20 transition-colors group"
                   >
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <p className="font-mono text-xs font-medium text-slate-900">{item.id}</p>
-                      <p className="font-mono text-xs text-slate-500">{item.jobId}</p>
+                    <td className="px-6 py-5 whitespace-nowrap">
+                      <p className="font-mono text-xs font-bold text-slate-900">{item.id}</p>
+                      <p className="font-mono text-[10px] text-slate-400 font-bold uppercase mt-0.5">{item.jobId}</p>
                     </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-medium text-slate-900">{item.partName}</p>
-                      <p className="text-xs text-slate-500 tabular-nums">
+                    <td className="px-4 py-5">
+                      <p className="font-bold text-slate-900 group-hover:text-primary-emerald transition-colors">{item.partName}</p>
+                      <p className="text-[10px] text-slate-400 font-bold mt-0.5">
                         <span className="font-mono">{item.partId}</span> · Order qty{' '}
-                        {item.shortageQuantity} (Req {item.requiredQuantity} · Avail{' '}
-                        {item.availableQuantity})
+                        {item.shortageQuantity}
                       </p>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-700 whitespace-nowrap">
+                    <td className="px-4 py-5 whitespace-nowrap text-slate-600">
                       {item.requestedByTechnicianName}
                     </td>
-                    <td className="px-4 py-3.5 text-xs whitespace-nowrap">
+                    <td className="px-4 py-5 text-center whitespace-nowrap">
                       <span
-                        className={
+                        className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
                           item.compatibilityVerified
-                            ? 'font-medium text-emerald-700'
-                            : 'font-medium text-red-700'
-                        }
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                            : 'bg-red-50 text-red-700 border-red-100'
+                        }`}
                       >
-                        {item.compatibilityVerified ? 'OEM verified' : 'Unverified'}
+                        {item.compatibilityVerified ? 'Verified' : 'Manual'}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
+                    <td className="px-4 py-5 whitespace-nowrap">
                       <PurchaseStatusText status={item.status} />
                     </td>
-                    <td className="px-5 py-3.5 text-right font-mono text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                    <td className="px-6 py-5 text-right font-mono text-base font-black text-slate-900 tabular-nums whitespace-nowrap">
                       {formatInr(item.totalAmountInr)}
                     </td>
                   </tr>

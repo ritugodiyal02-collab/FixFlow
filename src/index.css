@@ -4,26 +4,96 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Approved Green Design Theme color tokens */
+  --color-page-bg: #edf5e9;
+  --color-card-bg: #ffffff;
+  --color-panel-bg: #f4f8f1;
+  --color-sidebar-bg: #124d32;
+  --color-sidebar-active: #267b4b;
+  --color-voice-panel-bg: #e4f4d9;
+  --color-primary-emerald: #16803c;
+  --color-tab-selected-bg: #176b3a;
+  --color-tab-selected-text: #ffffff;
+  --color-icon-accent: #228b45;
+  --color-text-primary: #17251b;
+  --color-text-secondary: #647568;
+  --color-border-base: #d5e5d3;
+  --color-success-highlight: #d9f2d2;
+  --color-warning-highlight: #fff1cc;
+  --color-error-highlight: #fde2e2;
+
+  /* Overriding standard slate for themed consistency where utility classes are used */
+  --color-slate-50: #f4f8f1;
+  --color-slate-100: #edf5e9;
+  --color-slate-200: #d5e5d3;
+  --color-slate-300: #b8cbb6;
+  --color-slate-400: #94a392;
+  --color-slate-500: #647568;
+  --color-slate-600: #4a5a4d;
+  --color-slate-700: #17251b;
+  --color-slate-800: #121c15;
+  --color-slate-900: #0d140f;
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    background-color: #edf5e9 !important;
   }
 
-  h1,
-  h2,
-  h3 {
+  body {
+    background-color: #edf5e9 !important;
+    color: #17251b;
+    font-family: var(--font-sans);
+    margin: 0;
+    padding: 0;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
+    color: #17251b;
     text-wrap: balance;
   }
 
   :focus-visible {
-    outline: 2px solid #1d4ed8;
+    outline: 2px solid #16803c;
     outline-offset: 2px;
   }
+}
+
+/* Component Overrides to ensure visible hierarchy */
+
+.bg-page-bg {
+  background-color: #edf5e9 !important;
+}
+
+.bg-card-bg {
+  background-color: #ffffff !important;
+}
+
+.bg-panel-bg {
+  background-color: #f4f8f1 !important;
+}
+
+.bg-sidebar-bg {
+  background-color: #124d32 !important;
+}
+
+.bg-voice-panel-bg {
+  background-color: #e4f4d9 !important;
+}
+
+/* Tab and Navigation specific styling */
+.bg-tab-selected-bg {
+  background-color: #176b3a !important;
+}
+
+.text-tab-selected-text {
+  color: #ffffff !important;
+}
+
+.border-border-base {
+  border-color: #d5e5d3 !important;
 }
 
 .tabular-nums {

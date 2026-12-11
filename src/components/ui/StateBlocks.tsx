@@ -11,18 +11,18 @@ export function LoadingSkeleton({ rows = 4, variant = 'list' }: LoadingSkeletonP
   if (variant === 'detail') {
     return (
       <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading details">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+        <div className="rounded-xl border border-border-base bg-card-bg p-5 space-y-3 shadow-sm">
           <div className="h-4 w-32 rounded bg-slate-200" />
           <div className="h-6 w-2/3 rounded bg-slate-200" />
           <div className="h-4 w-full rounded bg-slate-100" />
         </div>
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <div className="lg:col-span-2 rounded-xl border border-border-base bg-card-bg p-5 space-y-4 shadow-sm">
             <div className="h-4 w-40 rounded bg-slate-200" />
             <div className="h-16 w-full rounded bg-slate-100" />
             <div className="h-16 w-full rounded bg-slate-100" />
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+          <div className="rounded-xl border border-border-base bg-card-bg p-5 space-y-3 shadow-sm">
             <div className="h-4 w-36 rounded bg-slate-200" />
             <div className="h-24 w-full rounded bg-slate-100" />
           </div>
@@ -33,7 +33,7 @@ export function LoadingSkeleton({ rows = 4, variant = 'list' }: LoadingSkeletonP
 
   return (
     <div
-      className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100"
+      className="overflow-hidden rounded-xl border border-border-base bg-card-bg divide-y divide-slate-100 shadow-sm"
       aria-busy="true"
       aria-label="Loading records"
     >
@@ -63,13 +63,13 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
-      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
-        <Inbox className="h-5 w-5" aria-hidden="true" />
+    <div className="flex flex-col items-center justify-center rounded-xl border border-border-base bg-card-bg px-6 py-12 text-center shadow-sm">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-panel-bg text-slate-400">
+        <Inbox className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h2 className="mt-4 text-base font-semibold text-slate-900">{title}</h2>
-      <p className="mt-1 max-w-md text-sm text-slate-600">{description}</p>
-      {action && <div className="mt-5">{action}</div>}
+      <h2 className="mt-4 text-base font-bold text-slate-900">{title}</h2>
+      <p className="mt-1 max-w-md text-sm text-slate-500 leading-relaxed">{description}</p>
+      {action && <div className="mt-6">{action}</div>}
     </div>
   );
 }
@@ -90,17 +90,17 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center rounded-xl border border-red-200 bg-white px-6 py-12 text-center"
+      className="flex flex-col items-center justify-center rounded-xl border border-red-200 bg-error-highlight p-8 text-center shadow-sm"
     >
-      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700">
-        <AlertCircle className="h-5 w-5" aria-hidden="true" />
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white border border-red-100 text-red-600 shadow-xs mb-4">
+        <AlertCircle className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h2 className="mt-4 text-base font-semibold text-slate-900">{title}</h2>
-      <p className="mt-1 max-w-md text-sm text-slate-600">{message}</p>
+      <h2 className="text-lg font-bold text-red-900">{title}</h2>
+      <p className="mt-2 max-w-md text-sm text-red-800/80 leading-relaxed font-medium">{message}</p>
       {(onRetry || secondaryAction) && (
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           {onRetry && (
-            <Button variant="secondary" onClick={onRetry}>
+            <Button variant="secondary" onClick={onRetry} className="bg-white">
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Try again</span>
             </Button>
@@ -122,14 +122,14 @@ interface FeedbackBannerProps {
 }
 
 const BANNER_STYLES: Record<BannerTone, string> = {
-  info: 'border-slate-200 bg-slate-100/70 text-slate-800',
-  success: 'border-emerald-200 bg-emerald-50/70 text-emerald-950',
-  warning: 'border-amber-200 bg-amber-50/70 text-amber-950',
-  error: 'border-red-200 bg-red-50/70 text-red-950',
+  info: 'border-border-base bg-panel-bg text-slate-800 shadow-xs',
+  success: 'border-[#C2E5BA] bg-success-highlight text-emerald-950 shadow-xs',
+  warning: 'border-[#F2DCA2] bg-warning-highlight text-amber-950 shadow-xs',
+  error: 'border-[#F2C7C7] bg-error-highlight text-red-950 shadow-xs',
 };
 
 const BANNER_ICON_STYLES: Record<BannerTone, string> = {
-  info: 'text-blue-700',
+  info: 'text-primary-emerald',
   success: 'text-emerald-700',
   warning: 'text-amber-700',
   error: 'text-red-700',
@@ -148,13 +148,13 @@ export function FeedbackBanner({ tone, title, description, action }: FeedbackBan
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`flex flex-col gap-3 rounded-xl border px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between ${BANNER_STYLES[tone]}`}
+      className={`flex flex-col gap-3 rounded-xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${BANNER_STYLES[tone]}`}
     >
-      <div className="flex items-start gap-3 min-w-0">
-        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${BANNER_ICON_STYLES[tone]}`} aria-hidden="true" />
+      <div className="flex items-start gap-3.5 min-w-0">
+        <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${BANNER_ICON_STYLES[tone]}`} aria-hidden="true" />
         <div className="min-w-0 text-sm">
-          <p className="font-medium leading-snug">{title}</p>
-          {description && <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">{description}</p>}
+          <p className="font-bold leading-snug">{title}</p>
+          {description && <p className="mt-1 text-xs opacity-80 leading-relaxed font-medium">{description}</p>}
         </div>
       </div>
       {action && <div className="shrink-0">{action}</div>}

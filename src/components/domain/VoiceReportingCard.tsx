@@ -13,25 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import {
-  GuidedDiagnosisPanel,
-  type DiagnosisCheckState,
-} from '@/src/components/domain/GuidedDiagnosisPanel';
 import { Button } from '@/src/components/ui/Button';
+import { StatusText } from '@/src/components/ui/StatusText';
 import type {
   GeminiLiveSessionState,
   VoiceActivityState,
 } from '@/src/hooks/useGeminiLiveSession';
 import type { ServiceJob } from '@/src/types/domain';
-import type { GuidedDiagnosisStep } from '@/src/utils/technicianWorkflow';
 import { formatDateTime } from '@/src/utils/format';
 
 interface VoiceReportingCardProps {
   job: ServiceJob;
   liveSession: GeminiLiveSessionState;
-  diagnosisSteps: GuidedDiagnosisStep[];
-  diagnosisStates: Record<string, DiagnosisCheckState>;
-  onUpdateDiagnosisState: (stepId: string, nextState: DiagnosisCheckState) => void;
   onOpenManualReport: () => void;
 }
 
@@ -40,13 +33,13 @@ export const VOICE_STATE_DISPLAY: Record<
   { label: string; toneClass: string; showLiveDot: boolean }
 > = {
   disconnected: {
-    label: 'Disconnected',
-    toneClass: 'text-slate-600',
+    label: 'Voice session inactive',
+    toneClass: 'text-slate-500',
     showLiveDot: false,
   },
   connecting: {
-    label: 'Connecting',
-    toneClass: 'text-blue-700',
+    label: 'Connecting...',
+    toneClass: 'text-emerald-700',
     showLiveDot: false,
   },
   listening: {
@@ -56,7 +49,7 @@ export const VOICE_STATE_DISPLAY: Record<
   },
   speaking: {
     label: 'AI speaking',
-    toneClass: 'text-blue-700',
+    toneClass: 'text-emerald-800',
     showLiveDot: true,
   },
   muted: {
@@ -65,8 +58,8 @@ export const VOICE_STATE_DISPLAY: Record<
     showLiveDot: false,
   },
   awaiting_confirmation: {
-    label: 'Confirm on screen',
-    toneClass: 'text-amber-700',
+    label: 'Action required',
+    toneClass: 'text-amber-700 font-bold',
     showLiveDot: false,
   },
   error: {
@@ -77,31 +70,28 @@ export const VOICE_STATE_DISPLAY: Record<
 };
 
 export function VoiceStateIcon({ state }: { state: VoiceActivityState }) {
-  const iconClass = 'h-4 w-4 shrink-0';
+  const iconClass = 'h-5 w-5 shrink-0';
   switch (state) {
     case 'connecting':
-      return <Loader2 className={`${iconClass} animate-spin`} aria-hidden="true" />;
+      return <Loader2 className={`${iconClass} animate-spin text-emerald-600`} aria-hidden="true" />;
     case 'listening':
-      return <Mic className={iconClass} aria-hidden="true" />;
+      return <Mic className={`${iconClass} text-emerald-600`} aria-hidden="true" />;
     case 'speaking':
-      return <Volume2 className={iconClass} aria-hidden="true" />;
+      return <Volume2 className={`${iconClass} text-emerald-700`} aria-hidden="true" />;
     case 'muted':
-      return <MicOff className={iconClass} aria-hidden="true" />;
+      return <MicOff className={`${iconClass} text-amber-600`} aria-hidden="true" />;
     case 'awaiting_confirmation':
-      return <ClipboardCheck className={iconClass} aria-hidden="true" />;
+      return <ClipboardCheck className={`${iconClass} text-amber-600`} aria-hidden="true" />;
     case 'error':
-      return <AlertCircle className={iconClass} aria-hidden="true" />;
+      return <AlertCircle className={`${iconClass} text-red-600`} aria-hidden="true" />;
     case 'disconnected':
-      return <WifiOff className={iconClass} aria-hidden="true" />;
+      return <WifiOff className={`${iconClass} text-slate-400`} aria-hidden="true" />;
   }
 }
 
 export function VoiceReportingCard({
   job,
   liveSession,
-  diagnosisSteps,
-  diagnosisStates,
-  onUpdateDiagnosisState,
   onOpenManualReport,
 }: VoiceReportingCardProps) {
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
@@ -139,42 +129,44 @@ export function VoiceReportingCard({
 
   return (
     <section
-      aria-label="Gemini Live voice assistant"
-      className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3.5"
+      aria-label="FixFlow Voice Assistant"
+      className="rounded-2xl border border-[#C2E5BA] bg-voice-panel-bg p-5 sm:p-6 space-y-4 shadow-sm overflow-hidden relative"
     >
+      {/* Decorative gradient for the voice panel */}
+      <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-100/30 rounded-full -mr-32 -mt-32 blur-3xl pointer-events-none" />
+      
       {/* Unified Header + Primary Voice Control Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between relative z-10">
+        <div className="flex items-center gap-4 min-w-0">
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 transition-all duration-300 ${
               voiceState === 'listening'
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                ? 'border-emerald-400 bg-white shadow-emerald-100 shadow-lg scale-110'
                 : voiceState === 'speaking'
-                  ? 'border-blue-300 bg-blue-50 text-blue-700'
+                  ? 'border-emerald-300 bg-white shadow-emerald-100 shadow-md scale-105'
                   : voiceState === 'connecting'
-                    ? 'border-blue-200 bg-slate-50 text-blue-700'
+                    ? 'border-emerald-200 bg-white animate-pulse'
                     : voiceState === 'error'
-                      ? 'border-red-200 bg-red-50 text-red-700'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
+                      ? 'border-red-200 bg-white'
+                      : 'border-[#D5E5D3] bg-white/50'
             }`}
           >
             <VoiceStateIcon state={voiceState} />
           </div>
 
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <h2 className="text-base font-semibold tracking-tight text-slate-900">
-                Gemini Live Assistant
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 className="text-lg font-bold tracking-tight text-emerald-950">
+                Voice Assistant
               </h2>
-              <span aria-hidden="true" className="text-slate-300">·</span>
               <span
                 aria-live="polite"
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${stateDisplay.toneClass}`}
+                className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/60 border border-white/40 ${stateDisplay.toneClass}`}
               >
                 {stateDisplay.showLiveDot && (
                   <span
-                    className={`h-2 w-2 rounded-full ${
-                      voiceState === 'speaking' ? 'bg-blue-600' : 'bg-emerald-600'
+                    className={`h-2 w-2 rounded-full animate-pulse ${
+                      voiceState === 'speaking' ? 'bg-emerald-600' : 'bg-emerald-500'
                     }`}
                     aria-hidden="true"
                   />
@@ -183,13 +175,11 @@ export function VoiceReportingCard({
               </span>
             </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
-              <span className="truncate max-w-[230px]">{statusMessage}</span>
-              <span aria-hidden="true">·</span>
-              <span>Hindi / English</span>
-              <span aria-hidden="true">·</span>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-800/70 font-medium">
+              <span className="truncate max-w-[200px]">{statusMessage}</span>
+              <span aria-hidden="true" className="opacity-30">|</span>
               <div
-                aria-label="Microphone audio input level"
+                aria-label="Audio level"
                 className="inline-flex h-3 items-end gap-0.5"
               >
                 {meterBars.map((threshold, index) => {
@@ -197,27 +187,19 @@ export function VoiceReportingCard({
                     voiceState === 'listening' && micLevel >= threshold * 0.45;
                   const speakingBar = voiceState === 'speaking';
                   const heightClass = active
-                    ? micLevel * threshold > 0.45
-                      ? 'h-3'
-                      : micLevel * threshold > 0.25
-                        ? 'h-2.5'
-                        : 'h-2'
+                    ? micLevel * threshold > 0.45 ? 'h-3' : micLevel * threshold > 0.25 ? 'h-2.5' : 'h-2'
                     : speakingBar
-                      ? threshold >= 0.68
-                        ? 'h-3'
-                        : threshold >= 0.34
-                          ? 'h-2'
-                          : 'h-1.5'
+                      ? threshold >= 0.68 ? 'h-3' : threshold >= 0.34 ? 'h-2' : 'h-1.5'
                       : 'h-1';
                   return (
                     <span
                       key={index}
-                      className={`w-1 rounded-xs transition-opacity duration-100 ${heightClass} ${
+                      className={`w-1 rounded-full transition-all duration-150 ${heightClass} ${
                         active
-                          ? 'bg-emerald-600'
+                          ? 'bg-emerald-600 shadow-[0_0_8px_rgba(5,150,105,0.5)]'
                           : speakingBar
-                            ? 'bg-blue-600/70'
-                            : 'bg-slate-300'
+                            ? 'bg-emerald-500/60'
+                            : 'bg-emerald-200'
                       }`}
                     />
                   );
@@ -227,170 +209,152 @@ export function VoiceReportingCard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {!isRunning ? (
             <Button
               variant="primary"
               size="md"
               onClick={() => void startSession()}
               disabled={!canStartSession}
-              className="w-full sm:w-auto"
+              className="w-full sm:w-auto shadow-emerald-200 shadow-md font-bold uppercase tracking-wider text-xs px-6"
             >
               <Mic className="h-4 w-4" aria-hidden="true" />
-              <span>Start Gemini Live</span>
+              <span>Start Assistant</span>
             </Button>
           ) : (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
+            <div className="flex items-center gap-2 p-1 bg-white/40 rounded-xl border border-white/60 backdrop-blur-sm">
+              <button
+                type="button"
                 onClick={toggleMute}
                 disabled={connectionState !== 'connected' || Boolean(pendingReport || pendingAction)}
-                aria-pressed={isMuted}
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                  isMuted 
+                    ? 'bg-amber-100 text-amber-700 shadow-inner' 
+                    : 'bg-white text-emerald-700 shadow-sm hover:bg-emerald-50'
+                }`}
               >
-                {isMuted ? (
-                  <>
-                    <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Unmute</span>
-                  </>
-                ) : (
-                  <>
-                    <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Mute</span>
-                  </>
-                )}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={stopSession}>
-                <PhoneOff className="h-3.5 w-3.5 text-red-700" aria-hidden="true" />
+                {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+              </button>
+              <button 
+                type="button" 
+                onClick={stopSession}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 text-red-700 text-xs font-bold hover:bg-red-100 transition-all shadow-sm"
+              >
+                <PhoneOff className="h-4 w-4" />
                 <span>End</span>
-              </Button>
-            </>
+              </button>
+            </div>
           )}
         </div>
       </div>
 
+      {/* Helper text shown only when voice is not active */}
+      {!isRunning && transcript.length === 0 && (
+         <div className="bg-white/40 rounded-xl border border-white/60 p-4 relative z-10">
+            <p className="text-[11px] text-emerald-800 font-medium leading-relaxed italic">
+               Troubleshoot faults on <span className="font-bold">{applianceSummary}</span>, check depot stock, and log visit reports hands-free.
+            </p>
+         </div>
+      )}
+
       {!isBackendMode && (
-        <p className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-xs text-amber-900 leading-snug">
-          Live voice requires backend mode (<span className="font-mono">VITE_DATA_SOURCE=backend</span>).
-          Guided diagnosis, workflow status, and manual visit reporting remain active.
-        </p>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 font-medium flex gap-3 items-center relative z-10">
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+          <p>
+            Voice requires <span className="font-bold">backend mode</span>. 
+            Manual visit reporting remains active.
+          </p>
+        </div>
       )}
 
       {errorMessage && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-700 leading-snug"
-        >
-          {errorMessage}
-        </p>
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 font-bold flex gap-3 items-center relative z-10">
+           <AlertCircle className="h-4 w-4 shrink-0" />
+           {errorMessage}
+        </div>
       )}
 
       {savedMessage && (
-        <p
-          role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800 leading-snug"
-        >
-          {savedMessage}
-        </p>
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800 font-bold flex gap-3 items-center relative z-10">
+           <Check className="h-4 w-4 shrink-0" />
+           {savedMessage}
+        </div>
       )}
 
       {/* Inline Confirmation: Staged Visit Report */}
       {pendingReport && (
         <div
-          aria-label="Review extracted visit report"
-          className="rounded-xl border border-amber-300 bg-amber-50/40 p-3.5 space-y-3"
+          aria-label="Review visit report"
+          className="rounded-2xl border-2 border-amber-200 bg-white p-5 space-y-4 shadow-lg relative z-10 animate-in fade-in slide-in-from-bottom-2"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Confirm voice visit report before saving
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-tight">
+                Review Visit Report
               </h3>
-              <p className="text-xs text-slate-600">
-                {pendingReport.technician} · {job.id} · Mic paused during review
+              <p className="text-xs text-slate-500 font-medium">
+                Drafted via voice session · Confirm to save
               </p>
             </div>
-            <span className="text-xs font-medium text-amber-800 whitespace-nowrap">
-              Action required
-            </span>
+            <div className="px-2 py-1 rounded-md bg-amber-100 border border-amber-200 text-[10px] font-bold text-amber-700 uppercase tracking-widest">
+              Action Required
+            </div>
           </div>
 
-          <dl className="grid gap-2 border-t border-amber-200/70 pt-2.5 text-xs sm:grid-cols-2">
-            <div>
-              <dt className="font-medium text-slate-500">Outcome</dt>
-              <dd className="font-medium text-slate-900">{pendingReport.report.outcome}</dd>
+          <dl className="grid gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2">
+            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Outcome</dt>
+              <dd className="font-bold text-slate-900"><StatusText label={pendingReport.report.outcome} tone="info" /></dd>
             </div>
-            <div>
-              <dt className="font-medium text-slate-500">Visit time</dt>
-              <dd className="font-mono text-slate-900 tabular-nums">
+            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Visit Time</dt>
+              <dd className="font-mono text-slate-900 font-bold">
                 {formatDateTime(pendingReport.report.visitDateTimeIso)}
               </dd>
             </div>
-            <div>
-              <dt className="font-medium text-slate-500">Work performed</dt>
-              <dd className="text-slate-900 leading-snug">{pendingReport.report.workPerformed}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-500">Observations</dt>
-              <dd className="text-slate-900 leading-snug">{pendingReport.report.observations}</dd>
+            <div className="sm:col-span-2">
+              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Work Performed</dt>
+              <dd className="text-slate-800 font-medium leading-relaxed">{pendingReport.report.workPerformed}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="font-medium text-slate-500">Diagnosis</dt>
-              <dd className="text-slate-900 leading-snug">{pendingReport.report.diagnosis}</dd>
+              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Diagnosis</dt>
+              <dd className="text-slate-900 font-bold leading-relaxed">{pendingReport.report.diagnosis}</dd>
             </div>
-            {pendingReport.report.incompleteReason && (
-              <div className="sm:col-span-2">
-                <dt className="font-medium text-slate-500">Incomplete reason</dt>
-                <dd className="text-slate-900 leading-snug">
-                  {pendingReport.report.incompleteReason}
-                </dd>
-              </div>
-            )}
             {pendingReport.report.requiredPartName && (
-              <div className="sm:col-span-2">
-                <dt className="font-medium text-slate-500">Required spare part</dt>
-                <dd className="text-slate-900">
+              <div className="sm:col-span-2 bg-emerald-50 p-2.5 rounded-lg border border-emerald-100">
+                <dt className="font-bold text-emerald-600 uppercase tracking-widest text-[9px] mb-1">Required Part Identified</dt>
+                <dd className="text-emerald-950 font-bold">
                   {pendingReport.report.requiredPartName}
                   {pendingReport.report.requiredPartSku && (
-                    <span className="ml-1 font-mono text-slate-600">
-                      ({pendingReport.report.requiredPartSku})
+                    <span className="ml-2 font-mono text-emerald-600/70">
+                      [{pendingReport.report.requiredPartSku}]
                     </span>
                   )}{' '}
                   · Qty{' '}
-                  <span className="font-mono font-medium tabular-nums">
-                    {pendingReport.report.requiredQuantity ?? 1}
-                  </span>
-                </dd>
-              </div>
-            )}
-            {pendingReport.report.additionalNotes && (
-              <div className="sm:col-span-2">
-                <dt className="font-medium text-slate-500">Notes</dt>
-                <dd className="text-slate-800 leading-snug">
-                  {pendingReport.report.additionalNotes}
+                  <span className="font-mono">{pendingReport.report.requiredQuantity ?? 1}</span>
                 </dd>
               </div>
             )}
           </dl>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
+          <div className="flex items-center gap-3 pt-2">
+            <button
               onClick={() => confirmReport(true)}
               disabled={isConfirming}
+              className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition-all shadow-md active:scale-95"
             >
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isConfirming ? 'Saving...' : 'Confirm & save report'}</span>
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
+              <Check className="h-4 w-4" />
+              <span>{isConfirming ? 'Saving...' : 'Confirm & Save'}</span>
+            </button>
+            <button
               onClick={() => confirmReport(false)}
               disabled={isConfirming}
+              className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 px-6 rounded-xl transition-all active:scale-95"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-4 w-4" />
               <span>Cancel</span>
-            </Button>
+            </button>
           </div>
         </div>
       )}
@@ -399,47 +363,47 @@ export function VoiceReportingCard({
       {pendingAction && (
         <div
           aria-label="Confirm job completion"
-          className="rounded-xl border border-amber-300 bg-amber-50/40 p-3.5 space-y-2.5"
+          className="rounded-2xl border-2 border-amber-200 bg-white p-5 space-y-4 shadow-lg relative z-10 animate-in fade-in slide-in-from-bottom-2"
         >
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">Confirm job completion</h3>
-            <p className="text-xs text-slate-700">
-              <span className="font-mono font-medium">{pendingAction.jobId}</span> ·{' '}
-              {pendingAction.summary}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-600">{pendingAction.message}</p>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-tight">Finalize Job</h3>
+            <div className="px-2 py-1 rounded-md bg-amber-100 border border-amber-200 text-[10px] font-bold text-amber-700 uppercase tracking-widest">
+              Action Required
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+            <p className="text-xs text-slate-600 font-medium uppercase tracking-widest mb-2">Completion Note</p>
+            <p className="text-sm font-bold text-slate-950">{pendingAction.summary}</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
               onClick={() => confirmAction(true)}
               disabled={isConfirming}
+              className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition-all shadow-md"
             >
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isConfirming ? 'Updating...' : 'Confirm completion'}</span>
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
+              <Check className="h-4 w-4" />
+              <span>{isConfirming ? 'Updating...' : 'Confirm Completion'}</span>
+            </button>
+            <button
               onClick={() => confirmAction(false)}
               disabled={isConfirming}
+              className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 px-6 rounded-xl transition-all"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-4 w-4" />
               <span>Cancel</span>
-            </Button>
+            </button>
           </div>
         </div>
       )}
 
-      {/* Live Conversation Transcript (compact fixed viewport so everything fits above the fold) */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-slate-700">
-            Live conversation transcript
+      {/* Live conversation transcript */}
+      <div className="space-y-2 relative z-10">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h3 className="text-xs font-bold uppercase tracking-widest text-emerald-900/60">
+            Conversation History
             {transcript.length > 0 && (
-              <span className="ml-1.5 font-mono font-normal text-slate-500 tabular-nums">
-                ({transcript.length} {transcript.length === 1 ? 'turn' : 'turns'})
+              <span className="ml-2 tabular-nums opacity-60">
+                ({transcript.length})
               </span>
             )}
           </h3>
@@ -447,38 +411,31 @@ export function VoiceReportingCard({
             <button
               type="button"
               onClick={clearTranscript}
-              className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 whitespace-nowrap transition-colors"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-emerald-700 hover:bg-white/50 transition-colors"
             >
-              <Trash2 className="h-3 w-3" aria-hidden="true" />
-              <span>Clear</span>
+              <Trash2 className="h-3 w-3" />
+              <span>Reset</span>
             </button>
           )}
         </div>
 
         <div
           aria-live="polite"
-          aria-label="Live conversation transcript"
-          className="h-[195px] sm:h-[220px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/40 p-3 space-y-2.5"
+          className="h-[220px] overflow-y-auto rounded-xl border border-[#D5E5D3] bg-white/40 p-4 space-y-3 custom-scrollbar"
         >
           {transcript.length === 0 ? (
-            <div className="flex h-full flex-col justify-center space-y-2 text-xs text-slate-600">
-              <p className="font-medium text-slate-800">
-                {isRunning
-                  ? 'Listening — speak naturally in Hindi or English.'
-                  : 'Start Gemini Live to troubleshoot, check depot stock, and log your visit hands-free.'}
-              </p>
-              <ul className="space-y-1 text-slate-600">
-                <li>
-                  · Describe findings on <span className="font-medium text-slate-800">{applianceSummary}</span> for guided fault isolation.
-                </li>
-                <li>
-                  · Ask <span className="font-medium text-slate-800">“Check stock for this part”</span> or{' '}
-                  <span className="font-medium text-slate-800">“Create a purchase request”</span>.
-                </li>
-                <li>
-                  · Say <span className="font-medium text-slate-800">“Prepare my visit report”</span> to review and save in one tap.
-                </li>
-              </ul>
+            <div className="flex h-full flex-col justify-center text-center space-y-4 px-4 opacity-60">
+              <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mx-auto">
+                 <Mic className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-emerald-900">
+                   Voice Assistant Ready
+                </p>
+                <p className="text-[11px] text-emerald-800 leading-relaxed font-medium">
+                   Describe observations or ask to check depot stock hands-free.
+                </p>
+              </div>
             </div>
           ) : (
             <>
@@ -487,28 +444,22 @@ export function VoiceReportingCard({
                 return (
                   <div
                     key={turn.id}
-                    className={`flex flex-col ${isTechnician ? 'items-end' : 'items-start'}`}
+                    className={`flex flex-col ${isTechnician ? 'items-end' : 'items-start'} animate-in fade-in slide-in-from-bottom-1 duration-300`}
                   >
                     <div
-                      className={`max-w-[90%] rounded-lg border px-3 py-2 text-xs leading-relaxed ${
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs shadow-xs border ${
                         isTechnician
-                          ? 'border-blue-200 bg-blue-50/75 text-slate-900'
-                          : 'border-slate-200 bg-white text-slate-800'
+                          ? 'bg-tab-selected-bg text-white border-emerald-600/20 rounded-tr-none'
+                          : 'bg-white text-emerald-950 border-[#D5E5D3] rounded-tl-none'
                       }`}
                     >
-                      <div className="mb-0.5 flex items-center justify-between gap-3 text-[11px]">
-                        <span
-                          className={`font-semibold ${
-                            isTechnician ? 'text-blue-800' : 'text-slate-700'
-                          }`}
-                        >
-                          {isTechnician ? 'You' : 'FixFlow AI'}
-                        </span>
-                        <time className="font-mono text-slate-400 tabular-nums whitespace-nowrap">
-                          {formatDateTime(turn.timestampIso)}
+                      <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-tighter opacity-70">
+                        <span>{isTechnician ? 'Technician' : 'FixFlow AI'}</span>
+                        <time className="font-mono tabular-nums">
+                          {formatDateTime(turn.timestampIso).split('·')[1]}
                         </time>
                       </div>
-                      <p className="whitespace-pre-wrap">{turn.text}</p>
+                      <p className="leading-relaxed font-medium">{turn.text}</p>
                     </div>
                   </div>
                 );
@@ -519,24 +470,18 @@ export function VoiceReportingCard({
         </div>
       </div>
 
-      {/* Compact Guided Fault Diagnosis */}
-      <GuidedDiagnosisPanel
-        applianceSummary={applianceSummary}
-        steps={diagnosisSteps}
-        stepStates={diagnosisStates}
-        onCycleStepState={onUpdateDiagnosisState}
-        isVoiceActive={voiceState === 'listening' || voiceState === 'speaking'}
-      />
-
       {/* Compact Secondary Fallback Footer */}
-      <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
-        <p className="text-[11px] text-slate-500">
-          Mutations require explicit on-screen confirmation. Need to type instead?
+      <div className="flex items-center justify-between gap-3 border-t border-emerald-600/10 pt-4 relative z-10">
+        <p className="text-[10px] font-medium text-emerald-900/60 uppercase tracking-tight">
+          Safe & verified interactions
         </p>
-        <Button variant="ghost" size="sm" onClick={onOpenManualReport}>
-          <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Manual visit report</span>
-        </Button>
+        <button 
+          onClick={onOpenManualReport}
+          className="flex items-center gap-2 text-xs font-bold text-emerald-700 hover:text-emerald-900 px-3 py-1 rounded-lg hover:bg-white/40 transition-all"
+        >
+          <ClipboardPlus className="h-3.5 w-3.5" />
+          <span>Manual Visit Form</span>
+        </button>
       </div>
     </section>
   );

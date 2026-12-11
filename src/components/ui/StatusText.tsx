@@ -22,11 +22,11 @@ import {
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
 const TONE_CLASSES: Record<StatusTone, string> = {
-  neutral: 'text-slate-700',
-  info: 'text-blue-700',
-  success: 'text-emerald-700',
-  warning: 'text-amber-700',
-  danger: 'text-red-700',
+  neutral: 'text-slate-600 bg-slate-50 border-slate-200',
+  info: 'text-primary-emerald bg-panel-bg border-border-base',
+  success: 'text-emerald-800 bg-success-highlight border-[#C2E5BA]',
+  warning: 'text-amber-800 bg-warning-highlight border-[#F2DCA2]',
+  danger: 'text-red-800 bg-error-highlight border-[#F2C7C7]',
 };
 
 function ToneIcon({ tone }: { tone: StatusTone }) {
@@ -53,7 +53,7 @@ interface StatusTextProps {
 }
 
 /**
- * Unboxed semantic status label with icon + text (never color alone, never pill capsules).
+ * Boxed semantic status label with icon + text.
  */
 export function StatusText({
   label,
@@ -63,7 +63,7 @@ export function StatusText({
 }: StatusTextProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
     >
       {showIcon && <ToneIcon tone={tone} />}
       <span>{label}</span>
@@ -86,14 +86,14 @@ export function getJobStatusTone(status: JobStatus): StatusTone {
   }
 }
 
-export function JobStatusText({ status }: { status: JobStatus }) {
-  return <StatusText label={formatJobStatus(status)} tone={getJobStatusTone(status)} />;
+export function JobStatusText({ status, className = '' }: { status: JobStatus; className?: string }) {
+  return <StatusText label={formatJobStatus(status)} tone={getJobStatusTone(status)} className={className} />;
 }
 
 export function PurchaseStatusText({ status }: { status: PurchaseRequestStatus }) {
   if (status === 'REJECTED') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-700 whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[#F2C7C7] bg-error-highlight text-[10px] font-bold uppercase tracking-wider text-red-800 whitespace-nowrap">
         <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{formatPurchaseStatus(status)}</span>
       </span>

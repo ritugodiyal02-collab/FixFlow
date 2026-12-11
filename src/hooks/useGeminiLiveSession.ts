@@ -189,7 +189,7 @@ export function useGeminiLiveSession({
   onJobUpdated,
 }: UseGeminiLiveSessionOptions): GeminiLiveSessionState {
   const [connectionState, setConnectionState] = useState<VoiceConnectionState>('disconnected');
-  const [statusMessage, setStatusMessage] = useState('Disconnected · ready to start');
+  const [statusMessage, setStatusMessage] = useState('Voice session inactive · ready to start');
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
@@ -419,7 +419,7 @@ export function useGeminiLiveSession({
           readyRef.current = true;
           emitStartupLog('gemini_ready_event_received');
           setConnectionState('connected');
-          setStatusMessage('Connected · Hindi & English active');
+          setStatusMessage('Voice session active · Hindi & English active');
           pushActivity(
             'voice_session',
             'Gemini Live connected',
@@ -666,7 +666,7 @@ export function useGeminiLiveSession({
         releaseAudio();
         resetPendingState();
         setConnectionState((current) => (current === 'error' ? 'error' : 'disconnected'));
-        setStatusMessage((current) => (current === 'Connection failed' ? current : 'Disconnected'));
+        setStatusMessage((current) => (current === 'Connection failed' ? current : 'Voice session inactive'));
       };
       socket.onopen = () => {
         if (!isCurrentSocket()) {

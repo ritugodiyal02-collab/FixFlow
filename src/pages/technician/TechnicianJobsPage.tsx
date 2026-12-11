@@ -1,4 +1,4 @@
-import { ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronRight, RefreshCw, Filter } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/src/auth/AuthContext';
@@ -49,7 +49,7 @@ export function TechnicianJobsPage() {
   const filterOptions = useMemo<SegmentedOption<TechnicianFilter>[]>(() => {
     const list = jobs ?? [];
     return [
-      { value: 'all', label: 'All', count: list.length },
+      { value: 'all', label: 'All' },
       {
         value: 'action_needed',
         label: 'Open',
@@ -94,19 +94,20 @@ export function TechnicianJobsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
-        title="Assigned service jobs"
-        description="Select a job to inspect appliance details, persisted visit history, and spare-part status."
+        title="Assigned Jobs"
+        description="Daily service queue and appliance repair tracking."
         action={
           <Button
             variant="secondary"
             size="sm"
             onClick={handleRefresh}
             disabled={status === 'loading'}
+            className="bg-white"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Refresh</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`} />
+            <span>Sync Records</span>
           </Button>
         }
       />
@@ -114,43 +115,50 @@ export function TechnicianJobsPage() {
       {lastRefreshed && status === 'success' && (
         <FeedbackBanner
           tone="success"
-          title={`Job list refreshed at ${lastRefreshed}`}
-          description="Displaying synthetic Phase 1 records from the isolated mock service layer."
+          title="Records Updated"
+          description={`Synchronized with backend at ${lastRefreshed}.`}
         />
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SegmentedControl
-          options={filterOptions}
-          value={filter}
-          onChange={setFilter}
-          ariaLabel="Filter assigned jobs"
-        />
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search job ID, brand, or locality"
-          ariaLabel="Search assigned service jobs"
-        />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-white p-4 rounded-2xl border border-border-base shadow-sm">
+        <div className="flex items-center gap-3">
+           <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600 hidden sm:block">
+              <Filter className="h-4 w-4" />
+           </div>
+           <SegmentedControl
+            options={filterOptions}
+            value={filter}
+            onChange={setFilter}
+            ariaLabel="Filter assigned jobs"
+          />
+        </div>
+        <div className="relative group flex-1 max-w-sm">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search by ID or Brand..."
+            ariaLabel="Search service jobs"
+          />
+        </div>
       </div>
 
       {status === 'loading' && <LoadingSkeleton rows={4} variant="list" />}
 
       {status === 'error' && (
         <ErrorState
-          title="Could not load assigned jobs"
-          message={error ?? 'An unexpected error occurred.'}
+          title="Connection Failure"
+          message={error ?? 'Could not retrieve your assigned jobs.'}
           onRetry={reload}
         />
       )}
 
       {status === 'success' && filteredJobs.length === 0 && (
         <EmptyState
-          title="No matching service jobs"
+          title="Queue Empty"
           description={
             searchQuery || filter !== 'all'
-              ? 'No assigned jobs match the current search or status filter.'
-              : 'You have no assigned service jobs in this queue right now.'
+              ? 'No jobs match your current search or status criteria.'
+              : 'You have no assigned repair jobs in your queue at this time.'
           }
           action={
             (searchQuery || filter !== 'all') && (
@@ -160,8 +168,9 @@ export function TechnicianJobsPage() {
                   setSearchQuery('');
                   setFilter('all');
                 }}
+                className="bg-white font-bold"
               >
-                Reset filters
+                Clear all filters
               </Button>
             )
           }
@@ -171,50 +180,48 @@ export function TechnicianJobsPage() {
       {status === 'success' && filteredJobs.length > 0 && (
         <section
           aria-label="Assigned job list"
-          className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-200"
+          className="overflow-hidden rounded-2xl border border-border-base bg-card-bg divide-y divide-slate-50 shadow-md"
         >
           {filteredJobs.map((job) => (
             <Link
               key={job.id}
               to={`/technician/jobs/${job.id}`}
-              className="group flex min-h-[76px] items-center justify-between gap-4 px-4 py-4 sm:px-5 hover:bg-slate-50 transition-colors duration-150"
+              className="group flex min-h-[88px] items-center justify-between gap-6 px-6 py-5 hover:bg-emerald-50/20 transition-all duration-300 relative overflow-hidden"
             >
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                  <span className="font-mono font-medium text-slate-800">{job.id}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{formatApplianceCategory(job.appliance.category)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{job.appliance.brand}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{formatPriority(job.priority)} priority</span>
+              {/* Status color strip */}
+              <div className={`absolute left-0 top-0 bottom-0 w-1 bg-primary-emerald opacity-0 group-hover:opacity-100 transition-opacity`} />
+              
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  <span className="text-slate-900">{job.id}</span>
+                  <span aria-hidden="true" className="opacity-30">|</span>
+                  <span>{job.appliance.brand} {formatApplianceCategory(job.appliance.category)}</span>
+                  <span aria-hidden="true" className="opacity-30">|</span>
+                  <span className="text-emerald-600 font-black">{formatPriority(job.priority)} priority</span>
                 </div>
 
-                <h2 className="text-sm sm:text-base font-semibold text-slate-900 group-hover:text-blue-700 transition-colors">
+                <h2 className="text-base font-black text-slate-900 group-hover:text-primary-emerald transition-colors leading-tight">
                   {job.title}
                 </h2>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
                   <JobStatusText status={job.status} />
-                  <span className="text-slate-300" aria-hidden="true">
-                    ·
-                  </span>
-                  <span>{job.customer.locality}</span>
-                  <span className="text-slate-300" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="tabular-nums">
-                    {job.confirmedRevisitWindow
-                      ? `Revisit: ${job.confirmedRevisitWindow}`
-                      : job.scheduledSlot}
-                  </span>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 font-bold uppercase tracking-tighter">
+                    <span className="opacity-30">•</span>
+                    <span>{job.customer.locality}</span>
+                    <span className="opacity-30">•</span>
+                    <span className="tabular-nums">
+                      {job.confirmedRevisitWindow
+                        ? `Revisit: ${job.confirmedRevisitWindow.split('·')[0]}`
+                        : job.scheduledSlot.split(',')[0]}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <ChevronRight
-                className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-slate-700 transition-colors"
-                aria-hidden="true"
-              />
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-300 group-hover:bg-primary-emerald group-hover:text-white group-hover:rotate-0 -rotate-45 transition-all duration-500 shadow-inner">
+                <ChevronRight className="h-6 w-6" />
+              </div>
             </Link>
           ))}
         </section>

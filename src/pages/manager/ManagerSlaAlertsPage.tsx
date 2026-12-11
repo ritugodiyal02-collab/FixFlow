@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Filter } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlaAlertDrawer } from '@/src/components/domain/SlaAlertDrawer';
@@ -9,14 +9,13 @@ import { SegmentedControl, type SegmentedOption } from '@/src/components/ui/Segm
 import {
   EmptyState,
   ErrorState,
-  FeedbackBanner,
   LoadingSkeleton,
 } from '@/src/components/ui/StateBlocks';
 import { SlaSeverityText, StatusText } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
 import { dataServices } from '@/src/services';
 import type { SlaAlertStatus } from '@/src/types/domain';
-import { formatCurrentTime, formatDateTime } from '@/src/utils/format';
+import { formatDateTime } from '@/src/utils/format';
 
 type AlertFilter = 'ALL' | SlaAlertStatus;
 
@@ -24,7 +23,6 @@ export function ManagerSlaAlertsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<AlertFilter>('OPEN');
   const [searchQuery, setSearchQuery] = useState('');
-  const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
 
   const selectedId = searchParams.get('selected');
 
@@ -55,7 +53,7 @@ export function ManagerSlaAlertsPage() {
     return [
       {
         value: 'OPEN',
-        label: 'Open',
+        label: 'Active Alerts',
         count: list.filter((item) => item.status === 'OPEN').length,
       },
       {
@@ -63,7 +61,7 @@ export function ManagerSlaAlertsPage() {
         label: 'Resolved',
         count: list.filter((item) => item.status === 'RESOLVED').length,
       },
-      { value: 'ALL', label: 'All', count: list.length },
+      { value: 'ALL', label: 'All History' },
     ];
   }, [alerts]);
 
@@ -98,64 +96,63 @@ export function ManagerSlaAlertsPage() {
 
   function handleRefresh() {
     reload();
-    setLastRefreshed(formatCurrentTime());
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
-        title="SLA alerts"
-        description="Proactive monitoring for service jobs approaching or exceeding committed deadlines."
+        title="Compliance & SLA"
+        description="Monitor service-level agreements and proactive delay alerts."
         action={
           <Button
             variant="secondary"
             size="sm"
             onClick={handleRefresh}
             disabled={status === 'loading'}
+            className="bg-white"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Refresh</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`} />
+            <span>Update List</span>
           </Button>
         }
       />
 
-      {lastRefreshed && status === 'success' && (
-        <FeedbackBanner
-          tone="success"
-          title={`SLA alerts refreshed at ${lastRefreshed}`}
-          description="Loaded synthetic records from the separated Phase 1 mock service layer."
-        />
-      )}
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SegmentedControl
-          options={filterOptions}
-          value={filter}
-          onChange={setFilter}
-          ariaLabel="Filter SLA alerts"
-        />
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search alert, job ID, or delay reason"
-          ariaLabel="Search SLA alerts"
-        />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-card-bg p-4 rounded-2xl border border-border-base shadow-sm">
+        <div className="flex items-center gap-3">
+           <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600">
+              <Filter className="h-4 w-4" />
+           </div>
+           <SegmentedControl
+            options={filterOptions}
+            value={filter}
+            onChange={setFilter}
+            ariaLabel="Filter SLA alerts"
+          />
+        </div>
+        <div className="flex-1 max-w-sm">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search alerts or technicians..."
+            ariaLabel="Search SLA alerts"
+          />
+        </div>
       </div>
 
       {status === 'loading' && <LoadingSkeleton rows={3} variant="table" />}
 
       {status === 'error' && (
         <ErrorState
-          title="Could not load SLA alerts"
-          message={error ?? 'An unexpected error occurred.'}
+          title="Alert Sync Error"
+          message={error ?? 'Could not retrieve SLA records.'}
           onRetry={reload}
         />
       )}
 
       {status === 'success' && filteredAlerts.length === 0 && (
         <EmptyState
-          title="No SLA alerts in this view"
-          description="No open or resolved SLA alerts match your current filter."
+          title="No Alerts Detected"
+          description="Service performance is currently within expected SLA boundaries."
           action={
             <Button
               variant="secondary"
@@ -163,52 +160,56 @@ export function ManagerSlaAlertsPage() {
                 setFilter('ALL');
                 setSearchQuery('');
               }}
+              className="bg-white font-bold"
             >
-              Show all alerts
+              Reset Filters
             </Button>
           }
         />
       )}
 
       {status === 'success' && filteredAlerts.length > 0 && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-200">
+        <section className="overflow-hidden rounded-2xl border border-border-base bg-card-bg divide-y divide-slate-50 shadow-md">
           {filteredAlerts.map((alert) => (
             <button
               key={alert.id}
               type="button"
               onClick={() => handleSelect(alert.id)}
-              className="w-full text-left px-5 py-4 hover:bg-slate-50 transition-colors"
+              className="w-full text-left px-6 py-5 hover:bg-emerald-50/20 transition-colors group relative"
             >
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
-                    <span className="font-mono font-medium text-slate-900">{alert.id}</span>
-                    <span aria-hidden="true">·</span>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    <span className="text-slate-900">{alert.id}</span>
+                    <span aria-hidden="true" className="opacity-30">|</span>
                     <span className="font-mono">{alert.jobId}</span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="opacity-30">|</span>
                     {alert.status === 'OPEN' ? (
                       <SlaSeverityText severity={alert.severity} />
                     ) : (
-                      <StatusText label="Resolved" tone="success" />
+                      <StatusText label="RESOLVED" tone="success" />
                     )}
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="opacity-30">|</span>
                     <span>{alert.technicianName}</span>
                   </div>
 
-                  <h2 className="text-sm font-semibold text-slate-900">{alert.jobTitle}</h2>
-                  <p className="text-sm text-slate-600">{alert.delayReason}</p>
-                  <p className="text-xs text-slate-500">
-                    Recommended action: {alert.recommendedAction}
-                  </p>
+                  <h2 className="text-base font-bold text-slate-900 group-hover:text-primary-emerald transition-colors leading-snug">{alert.jobTitle}</h2>
+                  <p className="text-xs text-slate-500 font-medium leading-relaxed">{alert.delayReason}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">Recommendation:</span>
+                     <p className="text-[10px] font-bold text-primary-emerald uppercase tracking-tighter">
+                        {alert.recommendedAction}
+                     </p>
+                  </div>
                 </div>
 
-                <div className="text-left sm:text-right shrink-0 space-y-0.5">
-                  <p className="font-mono text-xs font-medium text-slate-900 tabular-nums">
+                <div className="text-left sm:text-right shrink-0 space-y-1">
+                  <p className={`font-mono text-xs font-black tabular-nums ${alert.status === 'OPEN' ? 'text-red-600' : 'text-slate-400'}`}>
                     {alert.status === 'OPEN'
-                      ? `${alert.hoursRemaining.toFixed(1)}h to SLA`
-                      : 'Closed'}
+                      ? `${alert.hoursRemaining.toFixed(1)}H REMAINING`
+                      : 'CLOSED'}
                   </p>
-                  <p className="font-mono text-xs text-slate-500 tabular-nums">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">
                     Due {formatDateTime(alert.slaDeadlineIso)}
                   </p>
                 </div>

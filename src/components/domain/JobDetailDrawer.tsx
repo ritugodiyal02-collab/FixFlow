@@ -10,7 +10,7 @@ import {
 } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
 import { dataServices } from '@/src/services';
-import { formatDateTime, formatInr, formatRevisitStatus } from '@/src/utils/format';
+import { formatInr, formatRevisitStatus } from '@/src/utils/format';
 
 interface JobDetailDrawerProps {
   jobId: string | null;
@@ -70,53 +70,41 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
             </div>
           </dl>
 
-          <div className="border-t border-slate-100 pt-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-900">Visit history</h3>
-              <span className="font-mono text-xs text-slate-500 tabular-nums">
-                {detailState.data.visitReports.length}
-              </span>
-            </div>
-            <VisitHistoryList reports={detailState.data.visitReports} compact />
-          </div>
+          {/* 1. Parts & Procurement */}
+          {(detailState.data.latestInventoryCheck || detailState.data.purchaseRequests.length > 0) && (
+            <div className="border-t border-slate-100 pt-4 space-y-4">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">Parts & Procurement</h3>
+              
+              {detailState.data.latestInventoryCheck && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-700">Stock Check</span>
+                    <StockStatusText
+                      availability={detailState.data.latestInventoryCheck.availability}
+                    />
+                  </div>
+                  <p className="font-medium text-slate-900">{detailState.data.latestInventoryCheck.partName}</p>
+                  <p className="text-xs text-slate-500 font-mono tabular-nums">
+                    {detailState.data.latestInventoryCheck.partId} · Avail{' '}
+                    {detailState.data.latestInventoryCheck.availableQuantity}/{detailState.data.latestInventoryCheck.requiredQuantity}
+                  </p>
+                </div>
+              )}
 
-          {detailState.data.latestInventoryCheck && (
-            <div className="border-t border-slate-100 pt-4 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-slate-900">Inventory check</h3>
-                <StockStatusText
-                  availability={detailState.data.latestInventoryCheck.availability}
-                />
-              </div>
-              <p className="text-slate-800">{detailState.data.latestInventoryCheck.partName}</p>
-              <p className="text-xs text-slate-500 font-mono tabular-nums">
-                {detailState.data.latestInventoryCheck.partId} · Req{' '}
-                {detailState.data.latestInventoryCheck.requiredQuantity} · Avail{' '}
-                {detailState.data.latestInventoryCheck.availableQuantity} · Shortage{' '}
-                {detailState.data.latestInventoryCheck.shortageQuantity}
-              </p>
-            </div>
-          )}
-
-          {detailState.data.purchaseRequests.length > 0 && (
-            <div className="border-t border-slate-100 pt-4 space-y-2.5">
-              <h3 className="text-xs font-semibold text-slate-900">Linked procurement</h3>
               {detailState.data.purchaseRequests.map((pr) => (
-                <div key={pr.id} className="space-y-1">
+                <div key={pr.id} className="space-y-1 rounded-lg border border-border-base bg-panel-bg p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium text-slate-900">
                       {pr.id}
-                      {pr.visitReportId ? ` · ${pr.visitReportId}` : ''}
                     </span>
                     <PurchaseStatusText status={pr.status} />
                   </div>
                   <p className="text-xs text-slate-600 tabular-nums">
-                    {pr.partName} · Order qty {pr.shortageQuantity} · {formatInr(pr.totalAmountInr)}
+                    {formatInr(pr.totalAmountInr)} · Qty {pr.shortageQuantity}
                   </p>
                   {pr.decidedByManagerName && (
-                    <p className="text-xs text-slate-500">
-                      {pr.decidedByManagerName}
-                      {pr.decisionNote ? `: ${pr.decisionNote}` : ''}
+                    <p className="text-[11px] text-slate-500 border-t border-slate-200/60 mt-1.5 pt-1.5">
+                      {pr.decidedByManagerName}: {pr.decisionNote || (pr.status === 'APPROVED' ? 'Approved' : 'Rejected')}
                     </p>
                   )}
                 </div>
@@ -124,10 +112,11 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
             </div>
           )}
 
+          {/* 2. Revisit Scheduling */}
           {detailState.data.revisit && (
             <div className="border-t border-slate-100 pt-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-slate-900">Scheduled revisit</h3>
+                <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">Revisit Scheduling</h3>
                 <StatusText
                   label={formatRevisitStatus(detailState.data.revisit.status)}
                   tone="success"
@@ -147,19 +136,23 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
                   </dd>
                 </div>
               </dl>
-              <p className="text-xs text-slate-500 tabular-nums">
-                <span className="font-mono text-slate-700">{detailState.data.revisit.id}</span> ·
-                Scheduled {formatDateTime(detailState.data.revisit.scheduledAtIso)} · Synthetic
-                customer confirmation (demo only)
-              </p>
-              {detailState.data.revisit.notes && (
-                <p className="text-xs text-slate-600">{detailState.data.revisit.notes}</p>
-              )}
             </div>
           )}
 
+          {/* 3. Visit History */}
           <div className="border-t border-slate-100 pt-4 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-900">Audit trail</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">Visit history</h3>
+              <span className="font-mono text-xs text-slate-500 tabular-nums">
+                {detailState.data.visitReports.length}
+              </span>
+            </div>
+            <VisitHistoryList reports={detailState.data.visitReports} compact />
+          </div>
+
+          {/* 4. Audit Trail (Managers only) */}
+          <div className="border-t border-slate-100 pt-4 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">Audit trail</h3>
             <AuditTimeline entries={detailState.data.auditTrail} />
           </div>
         </div>

@@ -65,7 +65,7 @@ const CATEGORY_LABELS: Record<LiveActivityCategory, string> = {
 function formatChannelLabel(channel: AuditActorChannel): string {
   switch (channel) {
     case 'VOICE_AGENT':
-      return 'Gemini Live';
+      return 'Voice Assistant';
     case 'TECHNICIAN_UI':
       return 'Technician UI';
     case 'MANAGER_UI':
@@ -132,7 +132,7 @@ function mapAuditOutcomeToStatus(entry: AuditLogEntry): LiveActivityStatus {
 
 /**
  * Derives deterministic 5-stage field workflow progress from persisted job records
- * and active Gemini Live confirmation/session states.
+ * and active Voice Assistant confirmation/session states.
  */
 export function deriveWorkflowSteps(
   detail: ServiceJobDetail,
@@ -147,7 +147,7 @@ export function deriveWorkflowSteps(
 
   // 1. Inspection & Fault Diagnosis
   let diagnosisStatus: WorkflowStepStatus = 'pending';
-  let diagnosisDetail = 'Start Gemini Live or follow guided checks to diagnose the fault.';
+  let diagnosisDetail = 'Use the Voice Assistant or manual tools to diagnose the fault.';
   if (latestVisit || job.status === 'COMPLETED' || job.status === 'REVISIT_SCHEDULED') {
     diagnosisStatus = 'completed';
     diagnosisDetail = latestVisit
@@ -156,13 +156,12 @@ export function deriveWorkflowSteps(
   } else if (
     job.status === 'IN_PROGRESS' ||
     live.connectionState === 'connected' ||
-    live.connectionState === 'connecting' ||
-    (live.checkedDiagnosisCount ?? 0) > 0
+    live.connectionState === 'connecting'
   ) {
     diagnosisStatus = 'in_progress';
     diagnosisDetail =
       live.connectionState === 'connected'
-        ? 'Gemini Live session active for guided troubleshooting.'
+        ? 'Voice session active for guided troubleshooting.'
         : 'Field inspection in progress.';
   } else if (live.connectionState === 'error' && !latestVisit) {
     diagnosisStatus = 'failed';
@@ -296,7 +295,7 @@ export function buildAgentActivityFeed(
     title: event.title,
     summary: event.summary,
     status: event.status,
-    channelLabel: 'Gemini Live',
+    channelLabel: 'Voice Assistant',
     timestampIso: event.timestampIso,
     isLiveEvent: true,
   }));
@@ -388,7 +387,7 @@ export function buildGuidedDiagnosisPlan(job: ServiceJob): GuidedDiagnosisStep[]
           id: 'rf-part-stock',
           stepNumber: 4,
           title: 'Check compatible spare part stock & record visit',
-          checkInstruction: `Ask Gemini Live to verify depot stock for ${applianceLabel} and prepare the structured visit report.`,
+          checkInstruction: `Ask the Voice Assistant to verify depot stock for ${applianceLabel} and prepare the structured visit report.`,
           expectedNormal: 'Stock checked and visit report staged for on-screen confirmation.',
           faultIndicator: 'Depot shortage triggers a manager-gated purchase request.',
           voicePromptEn: `Check stock for the compatible ${job.appliance.brand} compressor and prepare my incomplete visit report.`,
@@ -406,7 +405,7 @@ export function buildGuidedDiagnosisPlan(job: ServiceJob): GuidedDiagnosisStep[]
         expectedNormal: 'Tight gasket seal and responsive temperature control cut-off.',
         faultIndicator: 'Continuous compressor run, freezing produce, or air-damper jam.',
         voicePromptEn: 'Door seal is intact, but the cabinet temperature is out of range despite correct settings.',
-        voicePromptHi: 'Door gasket theek hai, lekin setting sahi hone ke baad bhi cooling barabar nahi ho rahi.',
+        voicePromptHi: 'Door gasket theek hai, lekin setting sahi hone ke baad bhi cooling baravar nahi ho rahi.',
       },
       {
         id: 'rf-defrost-thermostat',
@@ -422,7 +421,7 @@ export function buildGuidedDiagnosisPlan(job: ServiceJob): GuidedDiagnosisStep[]
         id: 'rf-report-close',
         stepNumber: 3,
         title: 'Verify spare availability & log visit report',
-        checkInstruction: 'Ask Gemini Live to check depot stock or prepare a completed / incomplete visit report.',
+        checkInstruction: 'Ask the Voice Assistant to check depot stock or prepare a completed / incomplete visit report.',
         expectedNormal: 'Structured visit report reviewed and confirmed on screen.',
         faultIndicator: 'Missing part triggers stock check and manager purchase approval.',
         voicePromptEn: 'Prepare the visit report with my observations and diagnosis for confirmation.',
@@ -459,7 +458,7 @@ export function buildGuidedDiagnosisPlan(job: ServiceJob): GuidedDiagnosisStep[]
         id: 'ac-pcb-stock',
         stepNumber: 3,
         title: 'Verify OEM PCB stock & prepare visit report',
-        checkInstruction: 'Ask Gemini Live to check compatible PCB stock and draft the visit report for review.',
+        checkInstruction: 'Ask the Voice Assistant to check compatible PCB stock and draft the visit report for review.',
         expectedNormal: 'Inventory check logged and purchase request raised if out of stock.',
         faultIndicator: 'Shortage routes to manager approval before revisit scheduling.',
         voicePromptEn: 'Check warehouse stock for the compatible outdoor inverter PCB and prepare the incomplete visit report.',
@@ -503,7 +502,7 @@ export function buildGuidedDiagnosisPlan(job: ServiceJob): GuidedDiagnosisStep[]
       id: 'ac-stock-report',
       stepNumber: 4,
       title: 'Check spare part availability & prepare visit report',
-      checkInstruction: 'Ask Gemini Live to check compatible depot stock and stage the structured visit report.',
+      checkInstruction: 'Ask the Voice Assistant to check compatible depot stock and stage the structured visit report.',
       expectedNormal: 'Stock checked and visit report ready for screen confirmation.',
       faultIndicator: 'Out-of-stock part creates a pending manager approval request.',
       voicePromptEn: 'Check stock for the required AC spare part and prepare my visit report for review.',

@@ -5,13 +5,17 @@ import {
   MicOff,
   PhoneOff,
   RefreshCw,
+  User,
+  MapPin,
+  Wrench,
+  Clock,
+  ShieldAlert,
+  ShoppingCart,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/src/auth/AuthContext';
 import { AgentActivityCard } from '@/src/components/domain/AgentActivityCard';
-import { AuditTimeline } from '@/src/components/domain/AuditTimeline';
-import type { DiagnosisCheckState } from '@/src/components/domain/GuidedDiagnosisPanel';
 import { RevisitSchedulingCard } from '@/src/components/domain/RevisitSchedulingCard';
 import { VisitHistoryList } from '@/src/components/domain/VisitHistoryList';
 import { VisitReportDrawer } from '@/src/components/domain/VisitReportDrawer';
@@ -22,10 +26,8 @@ import {
 } from '@/src/components/domain/VoiceReportingCard';
 import {
   WorkflowProgressCard,
-  type SupportingSectionKey,
 } from '@/src/components/domain/WorkflowProgressCard';
 import { Button } from '@/src/components/ui/Button';
-import { CollapsibleSection } from '@/src/components/ui/CollapsibleSection';
 import { ErrorState, FeedbackBanner, LoadingSkeleton } from '@/src/components/ui/StateBlocks';
 import {
   JobStatusText,
@@ -40,7 +42,6 @@ import { useGeminiLiveSession } from '@/src/hooks/useGeminiLiveSession';
 import { dataServices } from '@/src/services';
 import type { ScheduleRevisitResult, SubmitVisitReportResult } from '@/src/types/domain';
 import {
-  formatApplianceCategory,
   formatCurrentTime,
   formatDateTime,
   formatInr,
@@ -52,29 +53,20 @@ import {
 } from '@/src/utils/format';
 import {
   buildAgentActivityFeed,
-  buildGuidedDiagnosisPlan,
   deriveWorkflowSteps,
 } from '@/src/utils/technicianWorkflow';
+import { SegmentedControl, type SegmentedOption } from '@/src/components/ui/SegmentedControl';
 
-type OpenSectionsState = Record<SupportingSectionKey, boolean>;
-
-const DEFAULT_OPEN_SECTIONS: OpenSectionsState = {
-  inventory: false,
-  visits: false,
-  revisit: false,
-  sla: false,
-  audit: false,
-};
+type TabKey = 'OVERVIEW' | 'PARTS' | 'REVISITS' | 'HISTORY';
 
 export function TechnicianJobDetailPage() {
   const { user } = useAuth();
   const { jobId = '' } = useParams<{ jobId: string }>();
+  const [activeTab, setActiveTab] = useState<TabKey>('OVERVIEW');
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
   const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [lastSubmission, setLastSubmission] = useState<SubmitVisitReportResult | null>(null);
   const [lastRevisit, setLastRevisit] = useState<ScheduleRevisitResult | null>(null);
-  const [diagnosisStates, setDiagnosisStates] = useState<Record<string, DiagnosisCheckState>>({});
-  const [openSections, setOpenSections] = useState<OpenSectionsState>(DEFAULT_OPEN_SECTIONS);
 
   const { status, data: detail, error, isRefreshing, reload, softReload } = useAsyncResource(
     (signal) => dataServices.jobs.getJobDetail(jobId, { signal }),
@@ -83,11 +75,10 @@ export function TechnicianJobDetailPage() {
 
   // Reset per-job UI state when switching jobs
   useEffect(() => {
-    setDiagnosisStates({});
     setLastSubmission(null);
     setLastRevisit(null);
     setLastRefreshed(null);
-    setOpenSections(DEFAULT_OPEN_SECTIONS);
+    setActiveTab('OVERVIEW');
   }, [jobId]);
 
   const liveSession = useGeminiLiveSession({
@@ -108,11 +99,11 @@ export function TechnicianJobDetailPage() {
     setLastRefreshed(null);
     setLastRevisit(null);
     setLastSubmission(result);
-    setOpenSections((prev) => ({
-      ...prev,
-      visits: true,
-      inventory: Boolean(result.inventoryCheck || result.purchaseRequest) || prev.inventory,
-    }));
+    if (result.inventoryCheck || result.purchaseRequest) {
+      setActiveTab('PARTS');
+    } else {
+      setActiveTab('HISTORY');
+    }
     softReload();
   }
 
@@ -120,36 +111,9 @@ export function TechnicianJobDetailPage() {
     setLastRefreshed(null);
     setLastSubmission(null);
     setLastRevisit(result);
-    setOpenSections((prev) => ({ ...prev, revisit: true }));
+    setActiveTab('REVISITS');
     softReload();
   }
-
-  function handleUpdateDiagnosisState(stepId: string, nextState: DiagnosisCheckState) {
-    setDiagnosisStates((prev) => ({ ...prev, [stepId]: nextState }));
-  }
-
-  function toggleSection(key: keyof OpenSectionsState) {
-    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
-
-  function handleInspectSection(section: SupportingSectionKey) {
-    setOpenSections((prev) => ({ ...prev, [section]: true }));
-    window.requestAnimationFrame(() => {
-      document
-        .getElementById(`section-${section}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-  }
-
-  const checkedDiagnosisCount = useMemo(
-    () => Object.values(diagnosisStates).filter((state) => state !== 'pending').length,
-    [diagnosisStates],
-  );
-
-  const diagnosisSteps = useMemo(
-    () => (detail ? buildGuidedDiagnosisPlan(detail.job) : []),
-    [detail],
-  );
 
   const workflowSteps = useMemo(() => {
     if (!detail) return [];
@@ -158,7 +122,6 @@ export function TechnicianJobDetailPage() {
       pendingReport: liveSession.pendingReport,
       pendingAction: liveSession.pendingAction,
       errorMessage: liveSession.errorMessage,
-      checkedDiagnosisCount,
     });
   }, [
     detail,
@@ -166,7 +129,6 @@ export function TechnicianJobDetailPage() {
     liveSession.pendingReport,
     liveSession.pendingAction,
     liveSession.errorMessage,
-    checkedDiagnosisCount,
   ]);
 
   const agentActivities = useMemo(() => {
@@ -179,18 +141,20 @@ export function TechnicianJobDetailPage() {
   const isBackendMode = appConfig.dataSourceMode === 'backend';
 
   const openSlaAlerts = detail ? detail.slaAlerts.filter((alert) => alert.status === 'OPEN') : [];
-  const latestVisit = detail?.visitReports[0] ?? null;
-  const pendingPr =
-    detail?.purchaseRequests.find((pr) => pr.status === 'PENDING_APPROVAL') ?? null;
-  const highlightedPr = pendingPr ?? detail?.purchaseRequests[0] ?? null;
-  const latestAudit = detail?.auditTrail[0] ?? null;
 
   const isVoiceRunning =
     liveSession.connectionState === 'connecting' || liveSession.connectionState === 'connected';
   const mobileVoiceMeta = VOICE_STATE_DISPLAY[liveSession.voiceState];
 
+  const tabOptions: readonly SegmentedOption<TabKey>[] = [
+    { value: 'OVERVIEW', label: 'Overview' },
+    { value: 'PARTS', label: 'Parts & Procurement' },
+    { value: 'REVISITS', label: 'Revisits' },
+    { value: 'HISTORY', label: 'Visit History' },
+  ];
+
   return (
-    <div className="space-y-4 pb-16 lg:pb-0">
+    <div className="space-y-6 pb-20 lg:pb-8">
       {/* Feedback banners (compact, only when triggered) */}
       {lastSubmission && status === 'success' && (
         <FeedbackBanner
@@ -278,25 +242,25 @@ export function TechnicianJobDetailPage() {
           {/* 1. COMPACT JOB HEADER BAND */}
           <header
             aria-label="Job summary"
-            className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 sm:px-5 space-y-2.5"
+            className="rounded-2xl border border-border-base bg-card-bg p-5 sm:p-6 space-y-4 shadow-sm relative overflow-hidden"
           >
+             <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-full -mr-16 -mt-16 opacity-50 pointer-events-none" />
+            
             {/* Row 1: Breadcrumb + Identifiers + Secondary Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-3 relative z-10">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
                 <Link
                   to="/technician/jobs"
-                  className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-primary-emerald hover:text-emerald-800 transition-colors whitespace-nowrap"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Jobs</span>
+                  <ArrowLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Queue</span>
                 </Link>
-                <span aria-hidden="true">/</span>
-                <span className="font-mono font-semibold text-slate-900">{detail.job.id}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatApplianceCategory(detail.job.appliance.category)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatPriority(detail.job.priority)} priority</span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="opacity-30">|</span>
+                <span className="text-slate-900">{detail.job.id}</span>
+                <span aria-hidden="true" className="opacity-30">|</span>
+                <span className="text-emerald-600 font-black">{formatPriority(detail.job.priority)} priority</span>
+                <span aria-hidden="true" className="opacity-30">|</span>
                 <JobStatusText status={detail.job.status} />
               </div>
 
@@ -305,457 +269,385 @@ export function TechnicianJobDetailPage() {
                   variant="secondary"
                   size="sm"
                   onClick={() => setReportDrawerOpen(true)}
+                  className="bg-white border-emerald-100 text-emerald-800 font-bold uppercase tracking-widest text-[9px]"
                 >
-                  <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Manual report</span>
+                  <ClipboardPlus className="h-3 w-3" />
+                  <span>Manual Form</span>
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <button
                   onClick={handleRefresh}
                   disabled={isRefreshing}
-                  aria-label="Refresh job details"
+                  className={`p-2 rounded-lg bg-panel-bg border border-border-base text-slate-400 hover:text-primary-emerald hover:border-emerald-200 transition-all active:scale-95 ${isRefreshing ? 'animate-spin' : ''}`}
                 >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span className="hidden sm:inline">
-                    {isRefreshing ? 'Syncing...' : 'Refresh'}
-                  </span>
-                </Button>
+                  <RefreshCw className="h-4 w-4" />
+                </button>
               </div>
             </div>
 
             {/* Row 2: Job Title + Reported Issue */}
-            <div className="min-w-0">
-              <h1 className="text-base font-semibold tracking-tight text-slate-900 sm:text-lg leading-snug">
+            <div className="min-w-0 relative z-10">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-tight uppercase">
                 {detail.job.title}
               </h1>
-              <p className="mt-0.5 text-xs text-slate-600 leading-snug">
-                <span className="font-medium text-slate-800">Issue: </span>
-                {detail.job.reportedIssue}
-              </p>
+              <div className="mt-2 flex items-start gap-2 bg-panel-bg p-3 rounded-xl border border-slate-100">
+                 <Wrench className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                 <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                   {detail.job.reportedIssue}
+                 </p>
+              </div>
             </div>
 
-            {/* Row 3: Dense 4-column summary strip (Appliance · Customer & Location · Technician & Slot · SLA) */}
-            <dl className="grid gap-x-4 gap-y-2 border-t border-slate-100 pt-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
-              <div className="min-w-0">
-                <dt className="text-[11px] text-slate-500">Appliance</dt>
-                <dd className="font-medium text-slate-900 truncate">
-                  {detail.job.appliance.brand} {detail.job.appliance.modelNumber}
-                </dd>
-                <dd className="text-[11px] text-slate-500 truncate">
-                  {detail.job.appliance.capacityLabel} ·{' '}
-                  {formatWarrantyStatus(detail.job.appliance.warrantyStatus)}
-                </dd>
+            {/* Row 3: Dense 4-column summary strip */}
+            <dl className="grid gap-4 border-t border-slate-100 pt-5 text-xs sm:grid-cols-2 lg:grid-cols-4 relative z-10">
+              <div className="min-w-0 flex gap-3">
+                <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                   <Wrench className="h-4 w-4" />
+                </div>
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400">Unit Info</dt>
+                  <dd className="font-bold text-slate-900 truncate">
+                    {detail.job.appliance.brand} {detail.job.appliance.modelNumber}
+                  </dd>
+                  <dd className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter truncate">
+                    {detail.job.appliance.capacityLabel} · {formatWarrantyStatus(detail.job.appliance.warrantyStatus)}
+                  </dd>
+                </div>
               </div>
 
-              <div className="min-w-0">
-                <dt className="text-[11px] text-slate-500">Customer & location</dt>
-                <dd className="font-medium text-slate-900 truncate">
-                  {detail.job.customer.name} · {detail.job.customer.locality},{' '}
-                  {detail.job.customer.city}
-                </dd>
-                <dd className="text-[11px] text-slate-500 truncate">
-                  <span className="font-mono tabular-nums">{detail.job.customer.phone}</span> ·{' '}
-                  {detail.job.customer.addressLine}
-                </dd>
+              <div className="min-w-0 flex gap-3">
+                <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+                   <User className="h-4 w-4" />
+                </div>
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400">Contact</dt>
+                  <dd className="font-bold text-slate-900 truncate">
+                    {detail.job.customer.name}
+                  </dd>
+                  <dd className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter truncate">
+                    {detail.job.customer.phone}
+                  </dd>
+                </div>
               </div>
 
-              <div className="min-w-0">
-                <dt className="text-[11px] text-slate-500">Technician & visit slot</dt>
-                <dd className="font-medium text-slate-900 truncate">
-                  {detail.job.assignedTechnician.name} · {detail.job.assignedTechnician.zone}
-                </dd>
-                <dd className="text-[11px] text-slate-500 truncate">{detail.job.scheduledSlot}</dd>
+              <div className="min-w-0 flex gap-3">
+                <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
+                   <MapPin className="h-4 w-4" />
+                </div>
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400">Site Location</dt>
+                  <dd className="font-bold text-slate-900 truncate">
+                    {detail.job.customer.locality}
+                  </dd>
+                  <dd className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter truncate">
+                    {detail.job.customer.city}
+                  </dd>
+                </div>
               </div>
 
-              <div className="min-w-0">
-                <dt className="text-[11px] text-slate-500">SLA deadline</dt>
-                <dd className="flex flex-wrap items-center gap-x-2">
-                  <span className="font-mono font-medium text-slate-900 tabular-nums">
-                    {formatDateTime(detail.job.slaDeadlineIso)}
-                  </span>
-                  {openSlaAlerts.length > 0 ? (
-                    <span className="font-mono text-[11px] font-medium text-red-700 tabular-nums">
-                      ({openSlaAlerts[0].hoursRemaining.toFixed(1)}h left)
+              <div className="min-w-0 flex gap-3">
+                <div className="h-8 w-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0 border border-red-100">
+                   <Clock className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400">SLA Timer</dt>
+                  <dd className="flex flex-wrap items-center gap-x-2">
+                    <span className="font-bold text-slate-900 tabular-nums">
+                      {formatDateTime(detail.job.slaDeadlineIso).split('·')[0]}
                     </span>
-                  ) : (
-                    <span className="text-[11px] font-medium text-emerald-700">On track</span>
-                  )}
-                </dd>
-                <dd className="text-[11px] text-slate-500 truncate">
-                  Updated {formatDateTime(detail.job.updatedAtIso)}
-                </dd>
+                    {openSlaAlerts.length > 0 ? (
+                      <span className="font-black text-[9px] text-red-600 bg-red-50 px-1.5 py-0.5 rounded border border-red-100">
+                        {openSlaAlerts[0].hoursRemaining.toFixed(1)}H LEFT
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-black text-emerald-600 uppercase tracking-tighter">On Track</span>
+                    )}
+                  </dd>
+                </div>
               </div>
             </dl>
           </header>
 
-          {/* 2 & 3. TWO-COLUMN DESKTOP WORKSPACE (Main Left: Gemini Live + Collapsible Records | Sticky Right: Workflow Sidebar) */}
-          <div className="grid gap-4 lg:grid-cols-12 items-start">
-            {/* MAIN LEFT / CENTRE COLUMN */}
-            <div className="space-y-3 lg:col-span-8 min-w-0">
-              {/* Primary Centerpiece: Gemini Live */}
-              <VoiceReportingCard
-                job={detail.job}
-                liveSession={liveSession}
-                diagnosisSteps={diagnosisSteps}
-                diagnosisStates={diagnosisStates}
-                onUpdateDiagnosisState={handleUpdateDiagnosisState}
-                onOpenManualReport={() => setReportDrawerOpen(true)}
-              />
+          <div className="flex flex-col gap-6">
+            {/* Primary Centerpiece: FixFlow Voice Assistant */}
+            <VoiceReportingCard
+              job={detail.job}
+              liveSession={liveSession}
+              onOpenManualReport={() => setReportDrawerOpen(true)}
+            />
 
-              {/* 4. SUPPORTING INFORMATION — COMPACT COLLAPSIBLE SECTIONS WITH VISIBLE STATUS INDICATORS */}
-              <div aria-label="Supporting job records" className="space-y-2.5">
-                {/* Inventory & Purchase Requests */}
-                <CollapsibleSection
-                  id="section-inventory"
-                  title="Inventory & purchase requests"
-                  open={openSections.inventory}
-                  onToggle={() => toggleSection('inventory')}
-                  summary={
-                    <>
-                      {detail.latestInventoryCheck ? (
-                        <>
-                          <StockStatusText availability={detail.latestInventoryCheck.availability} />
-                          <span className="font-mono tabular-nums text-slate-600">
-                            {detail.latestInventoryCheck.availableQuantity}/
-                            {detail.latestInventoryCheck.requiredQuantity} avail
-                          </span>
-                        </>
-                      ) : (
-                        <span>No stock check</span>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      {highlightedPr ? (
-                        <>
-                          <PurchaseStatusText status={highlightedPr.status} />
-                          <span className="font-mono tabular-nums text-slate-700">
-                            {highlightedPr.id} ({formatInr(highlightedPr.totalAmountInr)})
-                          </span>
-                        </>
-                      ) : (
-                        <span>No purchase requests</span>
-                      )}
-                    </>
-                  }
-                >
-                  <div className="space-y-4">
-                    {detail.latestInventoryCheck ? (
-                      <div className="text-sm space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium text-slate-900">
-                            {detail.latestInventoryCheck.partName}
-                          </span>
-                          <StockStatusText
-                            availability={detail.latestInventoryCheck.availability}
-                          />
+            {/* Tabbed Job Details */}
+            <div className="space-y-6">
+              <div className="sticky top-[64px] z-20 -mx-4 px-4 py-3 bg-page-bg/95 backdrop-blur-sm sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:backdrop-none border-b border-border-base sm:border-0">
+                <SegmentedControl
+                  options={tabOptions}
+                  value={activeTab}
+                  onChange={setActiveTab}
+                  ariaLabel="Job details tabs"
+                />
+              </div>
+
+              <div className="space-y-6">
+                {activeTab === 'OVERVIEW' && (
+                  <div className="grid gap-6 lg:grid-cols-12">
+                    <div className="space-y-6 lg:col-span-7">
+                      {/* Job Status & SLA Summary */}
+                      <section className="rounded-2xl border border-border-base bg-card-bg p-5 sm:p-6 shadow-sm">
+                        <div className="flex items-center gap-3 mb-6">
+                           <div className="h-6 w-1 bg-primary-emerald rounded-full" />
+                           <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Job Status & SLA</h2>
                         </div>
+                        <dl className="grid gap-6 sm:grid-cols-2">
+                          <div className="rounded-2xl border border-slate-100 bg-panel-bg p-4 flex flex-col justify-between h-32 group hover:border-emerald-200 transition-colors">
+                            <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                              Current Phase
+                            </dt>
+                            <dd>
+                              <JobStatusText status={detail.job.status} />
+                            </dd>
+                            <p className="text-[10px] font-bold text-slate-400 mt-2 uppercase tracking-tighter">LAST UPDATED {formatDateTime(detail.job.updatedAtIso).split('·')[1]}</p>
+                          </div>
+                          <div className="rounded-2xl border border-slate-100 bg-panel-bg p-4 flex flex-col justify-between h-32 group hover:border-emerald-200 transition-colors">
+                            <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                              SLA Compliance
+                            </dt>
+                            <dd>
+                              {openSlaAlerts.length > 0 ? (
+                                <div className="flex items-center gap-2">
+                                  <SlaSeverityText severity={openSlaAlerts[0].severity} />
+                                  <span className="text-xs font-black text-red-700 tabular-nums">
+                                    {openSlaAlerts[0].hoursRemaining.toFixed(1)}H REMAINING
+                                  </span>
+                                </div>
+                              ) : (
+                                <StatusText label="ON TRACK" tone="success" />
+                              )}
+                            </dd>
+                            <p className="text-[10px] font-bold text-slate-400 mt-2 italic uppercase tracking-tighter">DUE {formatDateTime(detail.job.slaDeadlineIso)}</p>
+                          </div>
+                        </dl>
+                        {openSlaAlerts.length > 0 && (
+                          <div className="mt-4 p-4 rounded-xl bg-error-highlight border border-red-100 flex gap-3">
+                             <ShieldAlert className="h-5 w-5 text-red-600 shrink-0" />
+                             <div>
+                                <p className="text-xs text-red-900 font-bold uppercase tracking-tight">
+                                  SLA Breach Risk Detected
+                                </p>
+                                <p className="text-[11px] text-red-800 mt-1 font-medium leading-relaxed">
+                                  {openSlaAlerts[0].delayReason} · {openSlaAlerts[0].recommendedAction}
+                                </p>
+                             </div>
+                          </div>
+                        )}
+                      </section>
 
-                        <p className="text-xs text-slate-600">
-                          <span className="font-mono font-medium text-slate-800">
-                            {detail.latestInventoryCheck.partId}
-                          </span>{' '}
-                          · {detail.latestInventoryCheck.warehouseLocation} · Checked{' '}
-                          <span className="font-mono tabular-nums">
-                            {formatDateTime(detail.latestInventoryCheck.checkedAtIso)}
-                          </span>
-                          {detail.latestInventoryCheck.visitReportId && (
-                            <>
-                              {' '}
-                              · Visit{' '}
-                              <span className="font-mono">
-                                {detail.latestInventoryCheck.visitReportId}
-                              </span>
-                            </>
-                          )}
-                        </p>
-
-                        <dl className="grid grid-cols-3 gap-3 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs">
-                          <div>
-                            <dt className="text-slate-500">Required</dt>
-                            <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                              {detail.latestInventoryCheck.requiredQuantity}
+                      {/* Customer Details */}
+                      <section className="rounded-2xl border border-border-base bg-card-bg p-5 sm:p-6 shadow-sm">
+                         <div className="flex items-center gap-3 mb-6">
+                           <div className="h-6 w-1 bg-primary-emerald rounded-full" />
+                           <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Customer Records</h2>
+                        </div>
+                        <dl className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+                          <div className="bg-panel-bg p-4 rounded-xl border border-slate-100">
+                            <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Service Requester</dt>
+                            <dd className="text-sm font-black text-slate-900">{detail.job.customer.name}</dd>
+                            <dd className="mt-1 flex items-center gap-2">
+                               <span className="text-xs font-mono font-bold text-emerald-700 bg-white px-2 py-0.5 rounded border border-emerald-100">{detail.job.customer.phone}</span>
                             </dd>
                           </div>
-                          <div>
-                            <dt className="text-slate-500">Available</dt>
-                            <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                              {detail.latestInventoryCheck.availableQuantity}
-                            </dd>
+                          <div className="bg-panel-bg p-4 rounded-xl border border-slate-100">
+                             <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Preferred Time</dt>
+                             <dd className="text-xs font-bold text-slate-700">{detail.job.customer.preferredWindow}</dd>
                           </div>
-                          <div>
-                            <dt className="text-slate-500">Shortage</dt>
-                            <dd
-                              className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
-                                detail.latestInventoryCheck.shortageQuantity > 0
-                                  ? 'text-red-700'
-                                  : 'text-emerald-700'
-                              }`}
-                            >
-                              {detail.latestInventoryCheck.shortageQuantity}
+                          <div className="sm:col-span-2 bg-panel-bg p-4 rounded-xl border border-slate-100">
+                            <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Full Service Address</dt>
+                            <dd className="text-sm font-bold text-slate-900 leading-snug">
+                              {detail.job.customer.addressLine}, {detail.job.customer.locality}, {detail.job.customer.city}
                             </dd>
                           </div>
                         </dl>
+                      </section>
+                    </div>
 
-                        <p className="text-xs text-slate-600">
-                          {detail.latestInventoryCheck.shortageQuantity === 0
-                            ? 'Sufficient stock is available in depot inventory. No purchase request is required (stock is not deducted at visit check).'
-                            : `Shortage of ${detail.latestInventoryCheck.shortageQuantity} unit(s) identified. Manager approval is required before procurement (stock is not deducted at visit check).`}
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500">
-                        No inventory check recorded yet. Ask Gemini Live to check compatible part
-                        stock or submit an incomplete visit report with a required spare part.
-                      </p>
-                    )}
-
-                    {detail.purchaseRequests.length > 0 && (
-                      <div className="border-t border-slate-100 pt-3 divide-y divide-slate-100">
-                        {detail.purchaseRequests.map((pr) => (
-                          <div
-                            key={pr.id}
-                            className="py-2.5 first:pt-0 last:pb-0 space-y-1 text-xs"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono font-medium text-slate-900">
-                                {pr.id} · {pr.partId}
-                                {pr.visitReportId ? ` · ${pr.visitReportId}` : ''}
-                              </span>
-                              <PurchaseStatusText status={pr.status} />
-                            </div>
-                            <p className="text-sm text-slate-800">{pr.partName}</p>
-                            <p className="text-slate-600 tabular-nums">
-                              Order qty {pr.shortageQuantity} (Req {pr.requiredQuantity} · Avail{' '}
-                              {pr.availableQuantity}) · Unit {formatInr(pr.quote.unitPriceInr)} ·
-                              Est.{' '}
-                              <span className="font-mono font-medium text-slate-900">
-                                {formatInr(pr.totalAmountInr)}
-                              </span>
-                            </p>
-                            <p className="text-slate-500">
-                              Supplier: {pr.quote.supplierName} · Ref{' '}
-                              <span className="font-mono">{pr.quote.quoteReference}</span>
-                            </p>
-                            {pr.decidedByManagerName && (
-                              <p className="text-slate-600">
-                                {pr.status === 'APPROVED' ? 'Approved' : 'Rejected'} by{' '}
-                                <span className="font-medium text-slate-900">
-                                  {pr.decidedByManagerName}
-                                </span>
-                                {pr.decidedAtIso ? ` (${formatDateTime(pr.decidedAtIso)})` : ''}
-                                {pr.decisionNote
-                                  ? ` · ${pr.status === 'REJECTED' ? 'Reason' : 'Note'}: ${pr.decisionNote}`
-                                  : '.'}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <div className="space-y-6 lg:col-span-5">
+                      <WorkflowProgressCard steps={workflowSteps} />
+                      <AgentActivityCard activities={agentActivities} isRefreshing={isRefreshing} />
+                    </div>
                   </div>
-                </CollapsibleSection>
+                )}
 
-                {/* Visit History */}
-                <CollapsibleSection
-                  id="section-visits"
-                  title="Visit history"
-                  open={openSections.visits}
-                  onToggle={() => toggleSection('visits')}
-                  summary={
-                    <>
-                      <span className="font-mono tabular-nums text-slate-700">
-                        {detail.visitReports.length}{' '}
-                        {detail.visitReports.length === 1 ? 'visit' : 'visits'}
-                      </span>
-                      {latestVisit && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            Latest: <span className="font-mono text-slate-800">{latestVisit.id}</span>{' '}
-                            ({formatVisitOutcome(latestVisit.outcome)})
-                          </span>
-                        </>
-                      )}
-                    </>
-                  }
-                >
-                  <VisitHistoryList reports={detail.visitReports} />
-                </CollapsibleSection>
-
-                {/* Revisit Scheduling */}
-                <CollapsibleSection
-                  id="section-revisit"
-                  title="Revisit scheduling"
-                  open={openSections.revisit}
-                  onToggle={() => toggleSection('revisit')}
-                  summary={
-                    detail.revisit ? (
-                      <>
-                        <StatusText
-                          label={formatRevisitStatus(detail.revisit.status)}
-                          tone="success"
-                        />
-                        <span className="text-slate-700">{detail.revisit.proposedWindow}</span>
-                      </>
-                    ) : pendingPr ? (
-                      <StatusText label="Awaiting manager approval" tone="warning" />
-                    ) : detail.job.status === 'COMPLETED' ? (
-                      <span>Job completed · no revisit needed</span>
-                    ) : (
-                      <span>Not scheduled · expand to check slots</span>
-                    )
-                  }
-                >
-                  <RevisitSchedulingCard
-                    embedded
-                    detail={detail}
-                    technicianId={user?.id ?? detail.job.assignedTechnician.id}
-                    technicianName={user?.displayName ?? detail.job.assignedTechnician.name}
-                    onScheduled={handleRevisitScheduled}
-                  />
-                </CollapsibleSection>
-
-                {/* SLA Alerts & Monitoring Details */}
-                <CollapsibleSection
-                  id="section-sla"
-                  title="SLA alerts & compliance"
-                  open={openSections.sla}
-                  onToggle={() => toggleSection('sla')}
-                  summary={
-                    openSlaAlerts.length > 0 ? (
-                      <>
-                        <SlaSeverityText severity={openSlaAlerts[0].severity} />
-                        <span className="font-mono text-red-700 tabular-nums">
-                          {openSlaAlerts[0].hoursRemaining.toFixed(1)}h left
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <StatusText label="On track" tone="success" />
-                        <span className="font-mono tabular-nums text-slate-600">
-                          Due {formatDateTime(detail.job.slaDeadlineIso)}
-                        </span>
-                      </>
-                    )
-                  }
-                >
-                  <div className="space-y-3 text-xs">
-                    <dl className="grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <dt className="text-slate-500">Committed SLA deadline</dt>
-                        <dd className="mt-0.5 font-mono font-medium text-slate-900 tabular-nums">
-                          {formatDateTime(detail.job.slaDeadlineIso)}
-                        </dd>
+                {activeTab === 'PARTS' && (
+                  <div className="max-w-4xl mx-auto w-full">
+                    <section className="rounded-2xl border border-border-base bg-card-bg p-6 sm:p-8 shadow-sm">
+                      <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-100 pb-6">
+                        <div className="space-y-1">
+                           <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Parts & Procurement</h2>
+                           <p className="text-xs text-slate-500 font-medium italic">Spares coordination and inventory tracking.</p>
+                        </div>
+                        {detail.latestInventoryCheck && (
+                          <StockStatusText availability={detail.latestInventoryCheck.availability} />
+                        )}
                       </div>
-                      <div>
-                        <dt className="text-slate-500">Priority</dt>
-                        <dd className="mt-0.5 font-medium text-slate-900">
-                          {formatPriority(detail.job.priority)}
-                        </dd>
-                      </div>
-                    </dl>
 
-                    {detail.slaAlerts.length === 0 ? (
-                      <p className="border-t border-slate-100 pt-2.5 text-slate-500">
-                        No open or historical SLA alerts recorded for this job.
-                      </p>
-                    ) : (
-                      <ol className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
-                        {detail.slaAlerts.map((alert) => (
-                          <li key={alert.id} className="py-2.5 first:pt-1 last:pb-0 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono font-medium text-slate-900">
-                                {alert.id}
-                              </span>
-                              {alert.status === 'OPEN' ? (
-                                <span className="font-mono font-medium text-red-700 tabular-nums">
-                                  {alert.hoursRemaining.toFixed(1)}h left
-                                </span>
-                              ) : (
-                                <StatusText label="Resolved" tone="success" />
-                              )}
+                      <div className="space-y-10">
+                        {/* Stock Check Info */}
+                        <div className="space-y-4">
+                          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 bg-panel-bg inline-block px-3 py-1 rounded-full border border-border-base">Inventory Information</h3>
+                          {detail.latestInventoryCheck ? (
+                            <div className="space-y-5">
+                              <dl className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+                                <div className="min-w-0 bg-panel-bg p-4 rounded-xl border border-slate-100">
+                                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Required Spare Component</dt>
+                                  <dd className="text-base font-black text-slate-900 leading-tight mb-1">{detail.latestInventoryCheck.partName}</dd>
+                                  <dd className="text-[10px] font-bold text-primary-emerald bg-white px-2 py-0.5 rounded border border-emerald-100 inline-block font-mono tracking-tighter shadow-xs">{detail.latestInventoryCheck.partId}</dd>
+                                </div>
+                                <div className="bg-panel-bg p-4 rounded-xl border border-slate-100">
+                                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Current Depot Stock</dt>
+                                  <dd className="flex items-center gap-3">
+                                    <StockStatusText availability={detail.latestInventoryCheck.availability} />
+                                    <span className="font-mono text-sm font-black text-slate-900 tabular-nums">
+                                      {detail.latestInventoryCheck.availableQuantity} / {detail.latestInventoryCheck.requiredQuantity}
+                                    </span>
+                                  </dd>
+                                  <p className="text-[10px] font-bold text-slate-400 mt-2 uppercase tracking-tighter">Units available for deployment</p>
+                                </div>
+                              </dl>
+                              <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 bg-slate-50 p-2 px-4 rounded-lg border border-slate-100 w-full">
+                                <MapPin className="h-3 w-3" />
+                                <span>Checked at {detail.latestInventoryCheck.warehouseLocation} on {formatDateTime(detail.latestInventoryCheck.checkedAtIso)}</span>
+                              </div>
                             </div>
-                            <p className="text-slate-700 leading-relaxed">{alert.delayReason}</p>
-                            <p className="text-slate-500 leading-relaxed">
-                              Recommended action: {alert.recommendedAction}
-                            </p>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </div>
-                </CollapsibleSection>
+                          ) : (
+                            <div className="p-8 text-center bg-panel-bg rounded-2xl border-2 border-dashed border-slate-200">
+                               <p className="text-sm text-slate-400 font-bold italic">No inventory scans recorded yet.</p>
+                            </div>
+                          )}
+                        </div>
 
-                {/* Workflow Audit Trail */}
-                <CollapsibleSection
-                  id="section-audit"
-                  title="Workflow audit trail"
-                  open={openSections.audit}
-                  onToggle={() => toggleSection('audit')}
-                  summary={
-                    <>
-                      <span className="font-mono tabular-nums text-slate-700">
-                        {detail.auditTrail.length}{' '}
-                        {detail.auditTrail.length === 1 ? 'event' : 'events'}
-                      </span>
-                      {latestAudit && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono text-slate-700">{latestAudit.action}</span>
-                          <span className="font-mono tabular-nums">
-                            ({formatDateTime(latestAudit.timestampIso)})
-                          </span>
-                        </>
-                      )}
-                    </>
-                  }
-                >
-                  <AuditTimeline entries={detail.auditTrail} />
-                </CollapsibleSection>
+                        {/* Purchase Requests */}
+                        <div className="space-y-6 border-t border-slate-100 pt-10">
+                          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 bg-panel-bg inline-block px-3 py-1 rounded-full border border-border-base">Procurement History</h3>
+                          {detail.purchaseRequests.length > 0 ? (
+                            <div className="space-y-4">
+                              {detail.purchaseRequests.map((pr) => (
+                                <div key={pr.id} className="p-5 rounded-2xl border border-border-base bg-white shadow-xs space-y-5 group hover:border-emerald-300 transition-all">
+                                  <div className="flex items-center justify-between gap-4">
+                                     <div className="flex items-center gap-3">
+                                        <div className="h-8 w-8 bg-emerald-50 rounded-lg flex items-center justify-center text-primary-emerald border border-emerald-100">
+                                           <ShoppingCart className="h-4 w-4" />
+                                        </div>
+                                        <span className="font-mono text-xs font-black text-slate-900">{pr.id}</span>
+                                     </div>
+                                     <PurchaseStatusText status={pr.status} />
+                                  </div>
+
+                                  <dl className="grid gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 border-t border-slate-50 pt-5">
+                                    <div className="bg-panel-bg p-3 rounded-xl border border-slate-50">
+                                      <dt className="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2">Manager Review</dt>
+                                      <dd className="mt-1">
+                                        {pr.decidedByManagerName ? (
+                                          <div className="space-y-1">
+                                            <p className="text-xs font-black text-slate-900 leading-tight">{pr.decidedByManagerName}</p>
+                                            {pr.decisionNote && <p className="text-[10px] text-slate-500 font-bold italic leading-tight">"{pr.decisionNote}"</p>}
+                                          </div>
+                                        ) : (
+                                          <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest animate-pulse">In Review...</span>
+                                        )}
+                                      </dd>
+                                    </div>
+                                    <div className="bg-panel-bg p-3 rounded-xl border border-slate-50">
+                                      <dt className="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2">Total Estimate</dt>
+                                      <dd className="mt-1">
+                                        <p className="font-mono text-base font-black text-slate-900 tabular-nums leading-tight">{formatInr(pr.totalAmountInr)}</p>
+                                        <p className="text-[9px] text-slate-400 font-black uppercase tracking-tighter mt-1">{pr.shortageQuantity}x units · {formatInr(pr.quote.unitPriceInr)} unit</p>
+                                      </dd>
+                                    </div>
+                                    <div className="bg-panel-bg p-3 rounded-xl border border-slate-50 lg:col-span-1">
+                                       <dt className="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2">Request Origin</dt>
+                                       <dd className="text-[10px] font-bold text-slate-600 leading-tight">
+                                          {formatDateTime(pr.requestedAtIso)}
+                                       </dd>
+                                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">Technician: {pr.requestedByTechnicianName}</p>
+                                    </div>
+                                  </dl>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="p-8 text-center bg-panel-bg rounded-2xl border border-slate-100">
+                               <p className="text-sm text-slate-400 font-bold italic">No procurement requests issued.</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
+
+                {activeTab === 'REVISITS' && (
+                  <div className="max-w-4xl mx-auto w-full">
+                    <section className="rounded-2xl border border-border-base bg-card-bg p-6 sm:p-8 shadow-sm">
+                      <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-100 pb-6">
+                        <div className="space-y-1">
+                           <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Revisit Scheduling</h2>
+                           <p className="text-xs text-slate-500 font-medium italic">Confirmed time slots and logistics coordination.</p>
+                        </div>
+                        {detail.revisit && (
+                          <StatusText label={formatRevisitStatus(detail.revisit.status)} tone="success" />
+                        )}
+                      </div>
+
+                      <RevisitSchedulingCard
+                        embedded
+                        detail={detail}
+                        technicianId={user?.id ?? detail.job.assignedTechnician.id}
+                        technicianName={user?.displayName ?? detail.job.assignedTechnician.name}
+                        onScheduled={handleRevisitScheduled}
+                      />
+                    </section>
+                  </div>
+                )}
+
+                {activeTab === 'HISTORY' && (
+                  <div className="max-w-4xl mx-auto w-full">
+                    <section className="rounded-2xl border border-border-base bg-card-bg p-6 sm:p-8 shadow-sm">
+                       <div className="mb-8 border-b border-slate-100 pb-6">
+                         <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Service History</h2>
+                         <p className="text-xs text-slate-500 font-medium italic">Chronological audit of field visits and diagnostic findings.</p>
+                      </div>
+                      <VisitHistoryList reports={detail.visitReports} />
+                    </section>
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* 3. STICKY RIGHT SIDEBAR — WORKFLOW ACTIVITY & CHECKPOINTS */}
-            <aside
-              aria-label="Workflow sidebar"
-              className="space-y-3 lg:col-span-4 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:overflow-y-auto"
-            >
-              <WorkflowProgressCard
-                steps={workflowSteps}
-                detail={detail}
-                onInspectSection={handleInspectSection}
-              />
-              <AgentActivityCard activities={agentActivities} isRefreshing={isRefreshing} />
-            </aside>
           </div>
 
-          {/* Mobile Sticky Voice Controls Bar (48px height, hidden on lg+ desktop) */}
+          {/* Mobile Sticky Voice Controls Bar */}
           <div
             aria-label="Quick voice controls"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-12 border-t border-slate-200 bg-white/95 backdrop-blur-xs px-4"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 border-t border-border-base bg-card-bg/95 backdrop-blur-md px-4 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]"
           >
-            <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3">
-              <div className={`flex items-center gap-2 min-w-0 text-xs font-semibold ${mobileVoiceMeta.toneClass}`}>
-                <VoiceStateIcon state={liveSession.voiceState} />
-                <span className="truncate">Gemini Live · {mobileVoiceMeta.label}</span>
+            <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4">
+              <div className={`flex items-center gap-3 min-w-0 text-xs font-black uppercase tracking-tighter ${mobileVoiceMeta.toneClass}`}>
+                <div className="p-1 bg-emerald-50 rounded-md border border-emerald-100">
+                   <VoiceStateIcon state={liveSession.voiceState} />
+                </div>
+                <span className="truncate">Assistant · {mobileVoiceMeta.label}</span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 {!isVoiceRunning ? (
                   <button
                     type="button"
                     onClick={() => void liveSession.startSession()}
                     disabled={!liveSession.canStartSession}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-medium text-white hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
+                    className="inline-flex h-9 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-black uppercase tracking-widest text-white shadow-emerald-200 shadow-md active:scale-95 transition-all whitespace-nowrap"
                   >
-                    <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Start Live</span>
+                    <Mic className="h-4 w-4" aria-hidden="true" />
+                    <span>Start</span>
                   </button>
                 ) : (
-                  <>
+                  <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
                     <button
                       type="button"
                       onClick={liveSession.toggleMute}
@@ -763,25 +655,25 @@ export function TechnicianJobDetailPage() {
                         liveSession.connectionState !== 'connected' ||
                         Boolean(liveSession.pendingReport || liveSession.pendingAction)
                       }
-                      aria-pressed={liveSession.isMuted}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 disabled:text-slate-400 whitespace-nowrap"
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all ${
+                        liveSession.isMuted ? 'bg-amber-100 text-amber-700 shadow-inner' : 'bg-white text-emerald-700 shadow-xs'
+                      }`}
                     >
                       {liveSession.isMuted ? (
-                        <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                        <MicOff className="h-4 w-4" />
                       ) : (
-                        <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Mic className="h-4 w-4" />
                       )}
-                      <span>{liveSession.isMuted ? 'Unmute' : 'Mute'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={liveSession.stopSession}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-red-700 whitespace-nowrap"
+                      className="flex h-8 items-center gap-1 px-3 rounded-lg bg-red-50 text-red-700 text-[10px] font-black uppercase tracking-widest transition-all shadow-xs"
                     >
-                      <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      <PhoneOff className="h-3.5 w-3.5" />
                       <span>End</span>
                     </button>
-                  </>
+                  </div>
                 )}
               </div>
             </div>

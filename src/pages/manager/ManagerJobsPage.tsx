@@ -45,7 +45,8 @@ function matchesJobFilter(job: ServiceJob, filter: ManagerJobFilter): boolean {
 
 export function ManagerJobsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [statusFilter, setStatusFilter] = useState<ManagerJobFilter>('all');
+  const statusFilterParam = searchParams.get('status') as ManagerJobFilter | null;
+  const [statusFilter, setStatusFilter] = useState<ManagerJobFilter>(statusFilterParam || 'all');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
@@ -60,15 +61,15 @@ export function ManagerJobsPage() {
   const statusOptions = useMemo<SegmentedOption<ManagerJobFilter>[]>(() => {
     const list = jobs ?? [];
     return [
-      { value: 'all', label: 'All', count: list.length },
+      { value: 'all', label: 'All' },
       {
         value: 'incomplete',
-        label: 'Incomplete',
+        label: 'Needs Parts',
         count: list.filter((job) => matchesJobFilter(job, 'incomplete')).length,
       },
       {
         value: 'active',
-        label: 'Active',
+        label: 'In Field',
         count: list.filter((job) => matchesJobFilter(job, 'active')).length,
       },
       {
@@ -78,16 +79,16 @@ export function ManagerJobsPage() {
       },
       {
         value: 'completed',
-        label: 'Completed',
+        label: 'Closed',
         count: list.filter((job) => matchesJobFilter(job, 'completed')).length,
       },
     ];
   }, [jobs]);
 
   const categoryOptions: readonly SegmentedOption<CategoryFilter>[] = [
-    { value: 'ALL', label: 'All units' },
+    { value: 'ALL', label: 'All Units' },
     { value: 'AC', label: 'AC' },
-    { value: 'REFRIGERATOR', label: 'Refrigerator' },
+    { value: 'REFRIGERATOR', label: 'Fridge' },
   ];
 
   const filteredJobs = useMemo(() => {
@@ -115,11 +116,19 @@ export function ManagerJobsPage() {
   }, [jobs, statusFilter, categoryFilter, searchQuery]);
 
   function handleSelectJob(jobId: string) {
-    setSearchParams({ selected: jobId }, { replace: true });
+    setSearchParams((prev) => {
+       const next = new URLSearchParams(prev);
+       next.set('selected', jobId);
+       return next;
+    }, { replace: true });
   }
 
   function handleCloseDrawer() {
-    setSearchParams({}, { replace: true });
+    setSearchParams((prev) => {
+       const next = new URLSearchParams(prev);
+       next.delete('selected');
+       return next;
+    }, { replace: true });
   }
 
   function handleRefresh() {
@@ -128,18 +137,19 @@ export function ManagerJobsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
-        title="Service jobs"
-        description="Track every AC and refrigerator repair job across field zones, inspect visit outcomes, and review audit logs."
+        title="Field Operations"
+        description="Monitor every active repair and coordinate field technician deployments."
         action={
           <Button
             variant="secondary"
             size="sm"
             onClick={handleRefresh}
             disabled={status === 'loading'}
+            className="bg-white"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </Button>
         }
@@ -148,39 +158,46 @@ export function ManagerJobsPage() {
       {lastRefreshed && status === 'success' && (
         <FeedbackBanner
           tone="success"
-          title={`Service jobs refreshed at ${lastRefreshed}`}
-          description="Loaded synthetic session records from the separated mock service layer."
+          title="Data Updated"
+          description={`Records synchronized at ${lastRefreshed}.`}
         />
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <SegmentedControl
-            options={statusOptions}
-            value={statusFilter}
-            onChange={setStatusFilter}
-            ariaLabel="Filter jobs by workflow status"
-          />
-          <SegmentedControl
-            options={categoryOptions}
-            value={categoryFilter}
-            onChange={setCategoryFilter}
-            ariaLabel="Filter jobs by appliance type"
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between bg-card-bg p-4 rounded-2xl border border-border-base shadow-sm">
+        <div className="flex flex-wrap items-center gap-4">
+           <div className="flex items-center gap-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Filter By</span>
+              <SegmentedControl
+                options={statusOptions}
+                value={statusFilter}
+                onChange={setStatusFilter}
+                ariaLabel="Status filter"
+              />
+           </div>
+           <div className="flex items-center gap-2 border-l border-slate-100 pl-4">
+              <SegmentedControl
+                options={categoryOptions}
+                value={categoryFilter}
+                onChange={setCategoryFilter}
+                ariaLabel="Category filter"
+              />
+           </div>
+        </div>
+        <div className="flex-1 max-sm:w-full max-w-sm">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search technician or locality..."
+            ariaLabel="Search service jobs"
           />
         </div>
-        <SearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search job ID, technician, or locality"
-          ariaLabel="Search service jobs"
-        />
       </div>
 
       {status === 'loading' && <LoadingSkeleton rows={5} variant="table" />}
 
       {status === 'error' && (
         <ErrorState
-          title="Could not load service jobs"
+          title="Service Sync Failure"
           message={error ?? 'An unexpected error occurred.'}
           onRetry={reload}
         />
@@ -188,8 +205,8 @@ export function ManagerJobsPage() {
 
       {status === 'success' && filteredJobs.length === 0 && (
         <EmptyState
-          title="No jobs match these filters"
-          description="Adjust the status, appliance category, or search input to view jobs."
+          title="No Matching Jobs"
+          description="Try adjusting your filters or search terms."
           action={
             <Button
               variant="secondary"
@@ -198,28 +215,29 @@ export function ManagerJobsPage() {
                 setCategoryFilter('ALL');
                 setSearchQuery('');
               }}
+              className="bg-white"
             >
-              Reset filters
+              Reset Filters
             </Button>
           }
         />
       )}
 
       {status === 'success' && filteredJobs.length > 0 && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <section className="overflow-hidden rounded-2xl border border-border-base bg-card-bg shadow-md">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+            <table className="w-full min-w-[820px] text-left text-sm font-medium">
+              <thead className="border-b border-border-base bg-panel-bg text-[10px] font-black uppercase tracking-widest text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Job ID</th>
-                  <th className="px-4 py-3">Service Summary</th>
-                  <th className="px-4 py-3">Technician</th>
-                  <th className="px-4 py-3">Priority</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">SLA Deadline</th>
+                  <th className="px-6 py-4">Job ID</th>
+                  <th className="px-4 py-4">Service Details</th>
+                  <th className="px-4 py-4">Assignee</th>
+                  <th className="px-4 py-4">Priority</th>
+                  <th className="px-4 py-4">Workflow Status</th>
+                  <th className="px-6 py-4 text-right">Deadline</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-50">
                 {filteredJobs.map((job) => (
                   <tr
                     key={job.id}
@@ -231,34 +249,40 @@ export function ManagerJobsPage() {
                         handleSelectJob(job.id);
                       }
                     }}
-                    className="cursor-pointer hover:bg-slate-50 focus-visible:bg-slate-50 transition-colors"
+                    className="cursor-pointer hover:bg-emerald-50/20 focus-visible:bg-emerald-50/20 transition-colors group"
                   >
-                    <td className="px-5 py-3.5 font-mono text-xs font-medium text-slate-900 whitespace-nowrap">
+                    <td className="px-6 py-5 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
                       {job.id}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-medium text-slate-900">{job.title}</p>
-                      <p className="text-xs text-slate-500">
+                    <td className="px-4 py-5">
+                      <p className="font-bold text-slate-900 group-hover:text-primary-emerald transition-colors">{job.title}</p>
+                      <p className="text-[11px] text-slate-400 font-bold uppercase tracking-tighter mt-0.5">
                         {formatApplianceCategory(job.appliance.category)} · {job.appliance.brand}{' '}
                         {job.appliance.modelNumber} · {job.customer.locality}
                       </p>
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <p className="text-slate-800">{job.assignedTechnician.name}</p>
-                      <p className="text-xs text-slate-500">{job.assignedTechnician.zone}</p>
+                    <td className="px-4 py-5 whitespace-nowrap">
+                      <p className="text-slate-700 font-bold text-xs">{job.assignedTechnician.name}</p>
+                      <p className="text-[10px] text-slate-400 font-medium">{job.assignedTechnician.zone}</p>
                     </td>
-                    <td className="px-4 py-3.5 text-xs font-medium text-slate-700 whitespace-nowrap">
-                      {formatPriority(job.priority)}
+                    <td className="px-4 py-5 whitespace-nowrap">
+                       <span className={`text-[10px] font-black uppercase tracking-widest ${
+                         job.priority === 'URGENT' ? 'text-red-600 bg-red-50 border-red-100 px-2 py-0.5 rounded border' : 
+                         job.priority === 'HIGH' ? 'text-amber-600 bg-amber-50 border-amber-100 px-2 py-0.5 rounded border' :
+                         'text-slate-500'
+                       }`}>
+                         {formatPriority(job.priority)}
+                       </span>
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
+                    <td className="px-4 py-5 whitespace-nowrap">
                       <JobStatusText status={job.status} />
                       {job.confirmedRevisitWindow && (
-                        <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                          Revisit: {job.confirmedRevisitWindow}
+                        <p className="mt-1 text-[10px] text-slate-400 font-black uppercase tracking-tighter">
+                          REVISIT: {job.confirmedRevisitWindow.split('·')[0]}
                         </p>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="px-6 py-5 text-right font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
                       {formatDateTime(job.slaDeadlineIso)}
                     </td>
                   </tr>

@@ -51,10 +51,12 @@ function ManagerNavLinks({
             to={item.to}
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex ${mobile ? 'min-h-[44px]' : ''} items-center gap-3 rounded-lg px-3 py-2.5 text-sm whitespace-nowrap transition-colors duration-150 ${
+              `flex ${mobile ? 'min-h-[44px]' : ''} items-center gap-3 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-all duration-200 ${
                 isActive
-                  ? 'bg-slate-100 font-semibold text-slate-900'
-                  : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-sidebar-active text-white shadow-sm'
+                  : mobile 
+                    ? 'text-slate-600 hover:bg-slate-50' 
+                    : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
               }`
             }
           >
@@ -101,25 +103,28 @@ export function ManagerLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
+    <div className="min-h-screen bg-page-bg text-slate-900 flex">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
-        <div className="flex h-14 items-center px-6 border-b border-slate-200">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#0E3B27] bg-sidebar-bg shadow-lg z-40">
+        <div className="flex h-16 items-center px-6 border-b border-[#0E3B27]">
           <Link
             to="/manager/dashboard"
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 flex items-center gap-2"
           >
-            FixFlow
+            <div className="w-8 h-8 bg-primary-emerald rounded-lg flex items-center justify-center shadow-inner">
+              <div className="w-4 h-4 bg-white rounded-xs rotate-45" />
+            </div>
+            <span>FixFlow</span>
           </Link>
         </div>
 
         <ManagerNavLinks />
 
-        <div className="border-t border-slate-200 p-4">
+        <div className="border-t border-[#0E3B27] p-4 bg-[#0D3B26]/50">
           {user && (
-            <div className="mb-3 min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">{user.displayName}</p>
-              <p className="text-xs text-slate-500 truncate">
+            <div className="mb-4 px-2 min-w-0">
+              <p className="text-sm font-semibold text-white truncate">{user.displayName}</p>
+              <p className="text-xs text-emerald-200/60 truncate">
                 {user.title} · {user.territory}
               </p>
             </div>
@@ -127,10 +132,10 @@ export function ManagerLayout() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-emerald-100/70 hover:bg-white/10 hover:text-white transition-colors border border-transparent hover:border-white/10"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Switch role or sign out</span>
+            <span>Sign out</span>
           </button>
         </div>
       </aside>
@@ -144,20 +149,21 @@ export function ManagerLayout() {
           aria-label="Navigation menu"
         >
           <div
-            className="fixed inset-0 bg-slate-900/35"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white border-r border-slate-200 shadow-xl">
-            <div className="flex h-14 items-center justify-between px-5 border-b border-slate-200">
-              <span className="font-display text-lg font-bold tracking-tight text-slate-900">
-                FixFlow
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white border-r border-border-base shadow-2xl">
+            <div className="flex h-16 items-center justify-between px-5 border-b border-border-base bg-panel-bg">
+              <span className="font-display text-lg font-bold tracking-tight text-sidebar-bg flex items-center gap-2">
+                 <div className="w-6 h-6 bg-primary-emerald rounded-md" />
+                 FixFlow
               </span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -165,10 +171,10 @@ export function ManagerLayout() {
 
             <ManagerNavLinks mobile onNavigate={() => setMobileMenuOpen(false)} />
 
-            <div className="border-t border-slate-200 p-4">
+            <div className="border-t border-border-base p-5 bg-panel-bg">
               {user && (
-                <div className="mb-3 min-w-0">
-                  <p className="text-sm font-medium text-slate-900 truncate">{user.displayName}</p>
+                <div className="mb-4 min-w-0">
+                  <p className="text-sm font-bold text-slate-900 truncate">{user.displayName}</p>
                   <p className="text-xs text-slate-500 truncate">{user.territory}</p>
                 </div>
               )}
@@ -178,10 +184,10 @@ export function ManagerLayout() {
                   setMobileMenuOpen(false);
                   handleSignOut();
                 }}
-                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg bg-white border border-border-base px-4 py-2 text-sm font-bold text-red-600 shadow-xs active:scale-95 transition-all"
               >
                 <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Switch role or sign out</span>
+                <span>Sign out</span>
               </button>
             </div>
           </div>
@@ -190,33 +196,34 @@ export function ManagerLayout() {
 
       {/* Main workspace column */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 backdrop-blur-xs px-4 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border-base bg-white/80 backdrop-blur-md px-4 sm:px-6 lg:px-8 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="flex h-11 w-11 -ml-2 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="flex h-10 w-10 -ml-2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden transition-colors"
             >
-              <Menu className="h-5 w-5" aria-hidden="true" />
+              <Menu className="h-6 w-6" aria-hidden="true" />
             </button>
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-500 whitespace-nowrap">Operations</span>
-              <span className="text-slate-300" aria-hidden="true">
+              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">Operations</span>
+              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span className="font-medium text-slate-900 truncate">{currentSection}</span>
+              <span className="font-bold text-sidebar-bg truncate">{currentSection}</span>
             </nav>
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
-              Mock data layer · Demo role preview
+            <span className="hidden md:inline text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Live Environment
             </span>
+            <div className="h-4 w-px bg-slate-200 hidden md:block" />
             <button
               type="button"
               onClick={handleSignOut}
-              className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[36px] rounded-lg border border-border-base bg-white px-4 py-1.5 text-xs font-bold text-slate-700 hover:bg-panel-bg hover:text-sidebar-bg hover:border-slate-300 transition-all shadow-xs active:scale-95"
             >
               Switch role
             </button>

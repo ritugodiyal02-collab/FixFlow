@@ -2,7 +2,6 @@ import { ArrowRight, ShieldAlert, UserCheck, Wrench } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/src/auth/AuthContext';
 import { DEMO_USERS, getRoleHomePath } from '@/src/auth/demoUsers';
-import { FeedbackBanner } from '@/src/components/ui/StateBlocks';
 import type { UserRole } from '@/src/types/domain';
 
 interface LoginLocationState {
@@ -20,23 +19,23 @@ interface RoleOptionCard {
 const ROLE_OPTIONS: readonly RoleOptionCard[] = [
   {
     role: 'technician',
-    workspaceTitle: 'Field Technician Workspace',
-    summary: 'Mobile-first job queue, appliance details, visit records, and voice-session entry point.',
+    workspaceTitle: 'Technician Workspace',
+    summary: 'Mobile-first job queue, appliance details, and voice-session reporting.',
     capabilities: [
-      'View assigned AC and refrigerator service jobs',
-      'Inspect persisted visit reports, stock checks, and revisit slots',
-      'Hindi and English voice visit reporting with technician confirmation',
+      'View assigned service jobs',
+      'Hindi/English voice reporting',
+      'Stock & revisit scheduling',
     ],
     icon: Wrench,
   },
   {
     role: 'manager',
-    workspaceTitle: 'Service Manager Workspace',
-    summary: 'Desktop operations console for purchase approvals, job oversight, and SLA monitoring.',
+    workspaceTitle: 'Operations Manager',
+    summary: 'Desktop console for purchase approvals and field oversight.',
     capabilities: [
-      'Review pending spare-part purchase requests and quotes',
-      'Track incomplete repairs and per-job audit histories',
-      'Monitor proactive SLA alerts and delay reasons',
+      'Approve spare-part requests',
+      'Monitor SLA performance',
+      'View job audit histories',
     ],
     icon: UserCheck,
   },
@@ -60,82 +59,80 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900">
-            FixFlow
-          </span>
-          <span className="text-xs text-slate-500 whitespace-nowrap">
-            Field-Service Operations
+    <div className="min-h-screen bg-page-bg text-slate-900 flex flex-col">
+      <header className="border-b border-border-base bg-white shadow-xs">
+        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-primary-emerald rounded-lg flex items-center justify-center shadow-inner">
+               <div className="w-4 h-4 bg-white rounded-xs rotate-45" />
+            </div>
+            <span className="font-display text-xl font-bold tracking-tight text-sidebar-bg">
+              FixFlow
+            </span>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">
+            Field Operations
           </span>
         </div>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-        <div className="w-full max-w-4xl space-y-6">
-          <div className="max-w-2xl">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Select a workspace to continue
+      <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
+        <div className="w-full max-w-4xl space-y-8">
+          <div className="text-center space-y-2">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+              Welcome to FixFlow
             </h1>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Choose either the mobile-first technician view or the desktop service manager console
-              to explore the Phase 1 frontend foundation with synthetic demo records.
+            <p className="text-sm text-slate-500 font-medium max-w-md mx-auto">
+              Select your role to access the field-service dashboard and manage repairs.
             </p>
           </div>
 
-          <FeedbackBanner
-            tone="info"
-            title="Demo authentication only"
-            description="Role selection is not production authentication. Voice reporting uses a fixed server-side demo technician and checks job assignment; do not expose this demo login publicly."
-          />
-
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-6 md:grid-cols-2">
             {ROLE_OPTIONS.map((option) => {
               const Icon = option.icon;
               const persona = DEMO_USERS[option.role];
               return (
                 <section
                   key={option.role}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6"
+                  className="flex flex-col justify-between rounded-2xl border border-border-base bg-card-bg p-8 shadow-md hover:shadow-xl hover:border-emerald-200 transition-all duration-300 group"
                 >
                   <div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 shrink-0">
-                        <Icon className="h-5 w-5" aria-hidden="true" />
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-panel-bg text-primary-emerald border border-border-base group-hover:bg-primary-emerald group-hover:text-white transition-colors shrink-0 shadow-inner">
+                        <Icon className="h-6 w-6" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
-                        <h2 className="text-base font-semibold text-slate-900">
+                        <h2 className="text-lg font-bold text-slate-900 group-hover:text-primary-emerald transition-colors">
                           {option.workspaceTitle}
                         </h2>
-                        <p className="text-xs text-slate-500 truncate">
-                          {persona.displayName} · {persona.territory}
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-tighter truncate">
+                          {persona.displayName}
                         </p>
                       </div>
                     </div>
 
-                    <p className="mt-4 text-sm text-slate-600 leading-relaxed">
+                    <p className="mt-6 text-sm text-slate-600 leading-relaxed font-medium">
                       {option.summary}
                     </p>
 
-                    <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+                    <ul className="mt-6 space-y-3 border-t border-slate-50 pt-6">
                       {option.capabilities.map((capability) => (
-                        <li key={capability} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1 w-1 rounded-full bg-slate-400 shrink-0" aria-hidden="true" />
-                          <span>{capability}</span>
+                        <li key={capability} className="flex items-start gap-3">
+                          <div className="mt-1 h-1.5 w-1.5 rounded-full bg-primary-emerald shrink-0 shadow-[0_0_8px_rgba(5,150,105,0.4)]" />
+                          <span className="text-xs text-slate-500 font-bold leading-tight">{capability}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-slate-100">
+                  <div className="mt-8">
                     <button
                       type="button"
                       onClick={() => handleSelectRole(option.role)}
-                      className="flex min-h-[44px] w-full items-center justify-between rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-800 active:bg-blue-900 transition-colors duration-150"
+                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary-emerald text-white font-bold uppercase tracking-widest text-[11px] shadow-emerald-100 shadow-lg hover:bg-emerald-700 active:scale-95 transition-all"
                     >
-                      <span>Continue as {option.role === 'technician' ? 'Technician' : 'Service Manager'}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Enter Workspace</span>
+                      <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
                 </section>
@@ -143,12 +140,13 @@ export function LoginPage() {
             })}
           </div>
 
-          <div className="flex items-start gap-2.5 text-xs text-slate-500">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-            <p>
-              Backend workflows, purchase approvals, and Gemini Live voice sessions use FastAPI and
-              local SQLite. Google credentials remain on the backend.
-            </p>
+          <div className="flex items-center justify-center gap-4 pt-4">
+             <div className="h-px flex-1 bg-slate-200" />
+             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 whitespace-nowrap">
+                <ShieldAlert className="h-3 w-3" />
+                <span>Secure Demo Access</span>
+             </div>
+             <div className="h-px flex-1 bg-slate-200" />
           </div>
         </div>
       </main>
