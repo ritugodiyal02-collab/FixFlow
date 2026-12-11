@@ -144,3 +144,37 @@ class InventoryCheck(Base):
     )
     details: Mapped[dict] = mapped_column(JSON, nullable=False)
     checked_at_iso: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class RevisitSchedule(Base):
+    __tablename__ = "revisits"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("jobs.id"), unique=True, nullable=False
+    )
+
+    slot_id: Mapped[str | None] = mapped_column(String)
+    date_label: Mapped[str] = mapped_column(String, nullable=False)
+    time_window: Mapped[str] = mapped_column(String, nullable=False)
+    proposed_window: Mapped[str] = mapped_column(String, nullable=False)
+    start_iso: Mapped[str] = mapped_column(String, nullable=False)
+    end_iso: Mapped[str] = mapped_column(String, nullable=False)
+
+    technician_id: Mapped[str] = mapped_column(String, nullable=False)
+    technician_name: Mapped[str] = mapped_column(String, nullable=False)
+
+    status: Mapped[str] = mapped_column(
+        String, default="CONFIRMED", nullable=False
+    )
+    technician_confirmed: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+    customer_confirmed: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+    linked_purchase_request_id: Mapped[str | None] = mapped_column(String)
+
+    scheduled_at_iso: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at_iso: Mapped[str] = mapped_column(String, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)

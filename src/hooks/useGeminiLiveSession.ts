@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appConfig } from '@/src/config/env';
+import {
+  closeVoiceSocket,
+  isActiveVoiceSocket,
+  shouldBlockStart,
+  shouldTransmitAudio,
+} from '@/src/services/voiceConnectionPolicy';
 import type { UserRole } from '@/src/types/domain';
 
 export interface VisitPreview {
@@ -165,6 +171,18 @@ function mergeTranscriptChunk(
   ];
 }
 
+const createVoiceSessionId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `voice-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+export interface VoiceStartupSession {
+  id: string;
+  startedAt: number;
+}
+
 export function useGeminiLiveSession({
   jobId,
   userRole,
@@ -195,6 +213,15 @@ export function useGeminiLiveSession({
   const counterRef = useRef(0);
   const lastSyncRef = useRef(0);
   const onJobUpdatedRef = useRef(onJobUpdated);
+  const startupSessionRef = useRef<VoiceStartupSession | null>(null);
+  const startingRef = useRef(false);
+  const readyRef = useRef(false);
+  const sessionGenerationRef = useRef(0);
+  const connectionStateRef = useRef<VoiceConnectionState>('disconnected');
+
+  useEffect(() => {
+    connectionStateRef.current = connectionState;
+  }, [connectionState]);
 
   useEffect(() => {
     onJobUpdatedRef.current = onJobUpdated;
@@ -263,34 +290,53 @@ export function useGeminiLiveSession({
     onJobUpdatedRef.current?.();
   }, []);
 
-  const stopSession = useCallback(() => {
-    releaseAudio();
+  const resetPendingState = useCallback(() => {
     pendingRef.current = false;
-    mutedRef.current = false;
-    setIsMuted(false);
-    const socket = socketRef.current;
-    socketRef.current = null;
-    if (socket && socket.readyState < WebSocket.CLOSING) {
-      socket.close();
-    }
-    setConnectionState('disconnected');
-    setStatusMessage('Disconnected');
+    readyRef.current = false;
     setPendingReport(null);
     setPendingAction(null);
     setIsConfirming(false);
-  }, [releaseAudio]);
+  }, []);
 
-  // Reset and clean up when job changes or unmounts
+  const teardownSession = useCallback(() => {
+    // Invalidate every callback captured by the previous socket.
+    sessionGenerationRef.current += 1;
+    startingRef.current = false;
+    readyRef.current = false;
+    releaseAudio();
+    const socket = socketRef.current;
+    socketRef.current = null;
+    if (socket) {
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      socket.onopen = null;
+      closeVoiceSocket(socket);
+    }
+    resetPendingState();
+  }, [releaseAudio, resetPendingState]);
+
+  const stopSession = useCallback(() => {
+    teardownSession();
+    mutedRef.current = false;
+    setIsMuted(false);
+    setConnectionState('disconnected');
+    setStatusMessage('Disconnected');
+  }, [teardownSession]);
+
+  // Reset and clean up when the job changes or the hook unmounts.
   useEffect(() => {
+    teardownSession();
+    setConnectionState('disconnected');
+    setStatusMessage('Disconnected · ready to start');
+    setTranscript([]);
+    setErrorMessage(null);
+    setSavedMessage(null);
+    setSessionActivities([]);
     return () => {
-      releaseAudio();
-      const socket = socketRef.current;
-      socketRef.current = null;
-      if (socket && socket.readyState < WebSocket.CLOSING) {
-        socket.close();
-      }
+      teardownSession();
     };
-  }, [jobId, releaseAudio]);
+  }, [jobId, teardownSession]);
 
   const playPcm = useCallback(
     (base64Data: string) => {
@@ -339,6 +385,18 @@ export function useGeminiLiveSession({
     [triggerThrottledSync],
   );
 
+  const emitStartupLog = useCallback((event: string, details: Record<string, unknown> = {}) => {
+    const session = startupSessionRef.current;
+    const elapsedMs = session ? performance.now() - session.startedAt : 0;
+    console.info('[FixFlow voice startup]', {
+      event,
+      sessionId: session?.id ?? null,
+      jobId,
+      elapsedMs: Math.round(elapsedMs * 100) / 100,
+      ...details,
+    });
+  }, [jobId]);
+
   const handleServerMessage = useCallback(
     (raw: string) => {
       let message: Record<string, unknown>;
@@ -358,6 +416,8 @@ export function useGeminiLiveSession({
         });
       } else if (message.type === 'status') {
         if (message.status === 'connected') {
+          readyRef.current = true;
+          emitStartupLog('gemini_ready_event_received');
           setConnectionState('connected');
           setStatusMessage('Connected · Hindi & English active');
           pushActivity(
@@ -367,14 +427,18 @@ export function useGeminiLiveSession({
             'completed',
           );
         } else if (message.status === 'connecting') {
+          readyRef.current = false;
           setConnectionState('connecting');
           setStatusMessage('Opening Gemini Live session...');
         } else if (message.status === 'error') {
+          readyRef.current = false;
+          emitStartupLog('gemini_ready_failed');
           const detail = String(message.message ?? 'Voice session failed.');
           setConnectionState('error');
           setStatusMessage('Connection failed');
           setErrorMessage(detail);
           releaseAudio();
+          resetPendingState();
           pushActivity('voice_session', 'Voice connection failed', detail, 'failed');
         }
       } else if (message.type === 'transcription') {
@@ -477,10 +541,36 @@ export function useGeminiLiveSession({
         pushActivity('voice_session', 'Voice tool error', detail, 'failed');
       }
     },
-    [jobId, nextId, playPcm, pushActivity, releaseAudio, stopPlayback],
+    [jobId, nextId, playPcm, pushActivity, releaseAudio, resetPendingState, stopPlayback],
   );
 
   const startSession = useCallback(async () => {
+    if (startingRef.current) {
+      return;
+    }
+    const existingSocket = socketRef.current;
+    if (shouldBlockStart(existingSocket, connectionStateRef.current === 'error')) {
+      return;
+    }
+    if (existingSocket) {
+      teardownSession();
+    }
+
+    startingRef.current = true;
+    const generation = sessionGenerationRef.current + 1;
+    sessionGenerationRef.current = generation;
+    readyRef.current = false;
+    resetPendingState();
+    setTranscript([]);
+    setSessionActivities([]);
+
+    const startupSession: VoiceStartupSession = {
+      id: createVoiceSessionId(),
+      startedAt: performance.now(),
+    };
+    startupSessionRef.current = startupSession;
+    emitStartupLog('button_clicked');
+
     setErrorMessage(null);
     setSavedMessage(null);
     setIsMuted(false);
@@ -501,22 +591,60 @@ export function useGeminiLiveSession({
         throw new Error('Microphone capture requires HTTPS or localhost.');
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
+      emitStartupLog('microphone_permission_requested');
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+      } catch (error) {
+        emitStartupLog('microphone_permission_failed', {
+          errorType: error instanceof Error ? error.name : 'unknown',
+        });
+        throw error;
+      }
+      if (sessionGenerationRef.current !== generation) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      emitStartupLog('microphone_permission_granted');
       streamRef.current = stream;
 
+      emitStartupLog('audio_context_created');
       const context = new AudioContext();
       contextRef.current = context;
       await context.resume();
+      if (sessionGenerationRef.current !== generation) {
+        await context.close();
+        return;
+      }
+      emitStartupLog('audio_context_ready');
 
-      const socketUrl = `${appConfig.wsBaseUrl}/ws/voice/${encodeURIComponent(jobId)}?demoRole=technician`;
+      emitStartupLog('websocket_requested');
+      const socketUrl = `${appConfig.wsBaseUrl}/ws/voice/${encodeURIComponent(jobId)}?demoRole=technician&sessionId=${encodeURIComponent(startupSession.id)}`;
       const socket = new WebSocket(socketUrl);
       socket.binaryType = 'arraybuffer';
+      if (sessionGenerationRef.current !== generation) {
+        closeVoiceSocket(socket);
+        return;
+      }
       socketRef.current = socket;
 
-      socket.onmessage = (event: MessageEvent<string>) => handleServerMessage(event.data);
+      const isCurrentSocket = () =>
+        isActiveVoiceSocket(socketRef.current, socket) &&
+        sessionGenerationRef.current === generation;
+
+      socket.onmessage = (event: MessageEvent<string>) => {
+        if (!isCurrentSocket()) {
+          return;
+        }
+        handleServerMessage(event.data);
+      };
       socket.onerror = () => {
+        if (!isCurrentSocket()) {
+          return;
+        }
+        emitStartupLog('websocket_error');
         setErrorMessage('Could not connect to the FastAPI Gemini Live WebSocket.');
         setConnectionState('error');
         setStatusMessage('Connection failed');
@@ -528,22 +656,43 @@ export function useGeminiLiveSession({
         );
       };
       socket.onclose = () => {
-        if (socketRef.current === socket) {
-          socketRef.current = null;
-          releaseAudio();
-          setConnectionState((current) => (current === 'error' ? 'error' : 'disconnected'));
-          setStatusMessage((current) => (current === 'Connection failed' ? current : 'Disconnected'));
+        if (!isCurrentSocket()) {
+          return;
         }
+        emitStartupLog('websocket_closed');
+        socketRef.current = null;
+        readyRef.current = false;
+        startingRef.current = false;
+        releaseAudio();
+        resetPendingState();
+        setConnectionState((current) => (current === 'error' ? 'error' : 'disconnected'));
+        setStatusMessage((current) => (current === 'Connection failed' ? current : 'Disconnected'));
       };
       socket.onopen = () => {
+        if (!isCurrentSocket()) {
+          return;
+        }
+        emitStartupLog('websocket_opened');
+
+        // Build the capture graph immediately, but transmit only after the
+        // backend sends {"type":"status","status":"connected"}.
         const source = context.createMediaStreamSource(stream);
         const processor = context.createScriptProcessor(4096, 1, 1);
         processor.onaudioprocess = (event) => {
-          const samples = event.inputBuffer.getChannelData(0);
-          if (socket.readyState !== WebSocket.OPEN || pendingRef.current || mutedRef.current) {
+          const socketIsActive = isCurrentSocket();
+          if (
+            !shouldTransmitAudio({
+              socketIsActive,
+              socketOpen: socket.readyState === WebSocket.OPEN,
+              geminiReady: readyRef.current,
+              muted: mutedRef.current,
+              pendingConfirmation: pendingRef.current,
+            })
+          ) {
             setMicLevel(0);
             return;
           }
+          const samples = event.inputBuffer.getChannelData(0);
           setMicLevel(computeRmsLevel(samples));
           socket.send(resampleToPcm16(samples, context.sampleRate));
         };
@@ -551,19 +700,48 @@ export function useGeminiLiveSession({
         processor.connect(context.destination);
         sourceRef.current = source;
         processorRef.current = processor;
+        emitStartupLog('microphone_stream_ready');
       };
     } catch (error) {
+      if (sessionGenerationRef.current !== generation) {
+        return;
+      }
+      emitStartupLog('startup_failed', {
+        errorType: error instanceof Error ? error.name : 'unknown',
+      });
       releaseAudio();
-      socketRef.current?.close();
+      const socket = socketRef.current;
       socketRef.current = null;
+      if (socket) {
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.onopen = null;
+        closeVoiceSocket(socket);
+      }
+      readyRef.current = false;
+      resetPendingState();
       const message =
         error instanceof Error ? error.message : 'Unable to start Gemini Live session.';
       setConnectionState('error');
       setStatusMessage('Unable to start');
       setErrorMessage(message);
       pushActivity('voice_session', 'Session start failed', message, 'failed');
+    } finally {
+      if (sessionGenerationRef.current === generation) {
+        startingRef.current = false;
+      }
     }
-  }, [handleServerMessage, jobId, pushActivity, releaseAudio, userRole]);
+  }, [
+    emitStartupLog,
+    handleServerMessage,
+    jobId,
+    pushActivity,
+    releaseAudio,
+    resetPendingState,
+    teardownSession,
+    userRole,
+  ]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {

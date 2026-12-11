@@ -12,6 +12,7 @@ from app.models import (
     InventoryPart,
     Job,
     PurchaseRequest,
+    RevisitSchedule,
     VisitReport,
 )
 from app.schemas import CreateVisitReportRequest, ManagerDecisionRequest
@@ -336,6 +337,14 @@ def completion_blockers(db: Session, job_id: str) -> list[str]:
     return blockers
 
 
+def close_revisit_if_completed(db: Session, job_id: str) -> None:
+    db.execute(
+        update(RevisitSchedule)
+        .where(RevisitSchedule.job_id == job_id, RevisitSchedule.status == "CONFIRMED")
+        .values(status="COMPLETED", updated_at_iso=now_iso())
+    )
+
+
 def update_job_status_for_technician(
     db: Session,
     job_id: str,
@@ -348,6 +357,7 @@ def update_job_status_for_technician(
         "IN_PROGRESS": {"INCOMPLETE_PART_REQUIRED", "AWAITING_APPROVAL"},
         "INCOMPLETE_PART_REQUIRED": {"IN_PROGRESS", "AWAITING_APPROVAL"},
         "AWAITING_APPROVAL": {"IN_PROGRESS", "INCOMPLETE_PART_REQUIRED"},
+        "REVISIT_SCHEDULED": {"IN_PROGRESS", "INCOMPLETE_PART_REQUIRED", "AWAITING_APPROVAL"},
     }
     try:
         job = db.get(Job, job_id)
@@ -359,8 +369,9 @@ def update_job_status_for_technician(
             blockers = completion_blockers(db, job_id)
             if blockers:
                 raise HTTPException(status_code=409, detail={"completionBlockers": blockers})
-            if current not in ("IN_PROGRESS", "INCOMPLETE_PART_REQUIRED"):
+            if current not in ("IN_PROGRESS", "INCOMPLETE_PART_REQUIRED", "REVISIT_SCHEDULED"):
                 raise HTTPException(status_code=409, detail=f"Cannot complete a job from {current}.")
+            close_revisit_if_completed(db, job_id)
         elif target not in allowed.get(current, set()):
             raise HTTPException(status_code=409, detail=f"Job status cannot transition from {current} to {target}.")
         if target == "AWAITING_APPROVAL":
@@ -556,6 +567,7 @@ def submit_visit_report(
             "IN_PROGRESS": {"IN_PROGRESS", "INCOMPLETE_PART_REQUIRED", "AWAITING_APPROVAL", "COMPLETED"},
             "INCOMPLETE_PART_REQUIRED": {"IN_PROGRESS", "INCOMPLETE_PART_REQUIRED", "AWAITING_APPROVAL", "COMPLETED"},
             "AWAITING_APPROVAL": {"AWAITING_APPROVAL"},
+            "REVISIT_SCHEDULED": {"IN_PROGRESS", "INCOMPLETE_PART_REQUIRED", "AWAITING_APPROVAL", "COMPLETED"},
             "COMPLETED": {"COMPLETED"},
         }
         if target_status not in allowed_transitions.get(job.status, set()):
@@ -565,6 +577,8 @@ def submit_visit_report(
             )
         previous_status = job.status
         job.status = target_status
+        if target_status == "COMPLETED":
+            close_revisit_if_completed(db, job_id)
         if previous_status != target_status:
             add_audit(
                 db,

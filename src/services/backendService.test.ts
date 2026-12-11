@@ -19,21 +19,67 @@ test('service registry defaults to the mock implementation', () => {
   assert.equal(dataServices, mockServices);
 });
 
-test('backend revisit service reports unavailable without crashing job detail', async () => {
-  const availability = await backendServices.revisits.getAvailableSlots('JOB-1');
+test('backend revisit service loads slots and maps a scheduled revisit', async () => {
+  const backendRevisit = {
+    id: 'RV-1',
+    jobId: 'JOB-1',
+    slotId: 'SLOT-1',
+    dateLabel: 'Mon, 7 Dec',
+    timeWindow: '10:00 AM – 12:00 PM',
+    proposedWindow: 'Mon, 7 Dec · 10:00 AM – 12:00 PM',
+    technicianId: 'TECH-1',
+    technicianName: 'Technician One',
+    status: 'CONFIRMED',
+    technicianConfirmed: true,
+    customerConfirmed: true,
+    customerConfirmationStatus: 'SYNTHETIC_CONFIRMED',
+    linkedPurchaseRequestId: null,
+    scheduledAtIso: '2026-12-06T10:00:00Z',
+    updatedAtIso: '2026-12-06T10:00:00Z',
+    notes: null,
+  };
 
-  assert.equal(availability.eligibility.eligible, false);
-  assert.equal(availability.eligibility.code, 'BACKEND_UNAVAILABLE');
-  assert.deepEqual(availability.slots, []);
-  await assert.rejects(
-    backendServices.revisits.scheduleRevisit('JOB-1', {
-      slotId: 'SLOT-1',
-      technicianId: 'TECH-1',
-      technicianName: 'Technician One',
-    }),
-    (error: unknown) =>
-      error instanceof ApiError && error.code === 'REVISIT_SCHEDULING_UNAVAILABLE',
-  );
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('revisit-slots')) {
+      return jsonResponse({
+        eligibility: {
+          eligible: true,
+          code: 'ELIGIBLE_PART_APPROVED',
+          reason: 'Approved',
+        },
+        slots: [
+          {
+            id: 'SLOT-1',
+            dateLabel: 'Mon, 7 Dec',
+            timeWindow: '10:00 AM – 12:00 PM',
+            windowLabel: 'Mon, 7 Dec · 10:00 AM – 12:00 PM',
+            startIso: '2026-12-07T10:00:00+05:30',
+            endIso: '2026-12-07T12:00:00+05:30',
+            available: true,
+          },
+        ],
+      });
+    }
+    return jsonResponse({
+      revisit: backendRevisit,
+      jobDetail: backendJobDetail([], backendRevisit),
+    });
+  };
+
+  const availability = await backendServices.revisits.getAvailableSlots('JOB-1');
+  assert.equal(availability.eligibility.eligible, true);
+  assert.equal(availability.slots[0].id, 'SLOT-1');
+
+  const result = await backendServices.revisits.scheduleRevisit('JOB-1', {
+    slotId: 'SLOT-1',
+    technicianId: 'TECH-1',
+    technicianName: 'Technician One',
+  });
+  assert.equal(result.revisit.id, 'RV-1');
+  assert.equal(result.revisit.notes, undefined);
+  assert.equal(result.revisit.linkedPurchaseRequestId, undefined);
+  assert.equal(result.jobDetail.revisit?.id, 'RV-1');
 });
 
 function jsonResponse(body: unknown): Response {
@@ -96,13 +142,16 @@ const backendVisitReport = {
   sourceChannel: 'TECHNICIAN_UI',
 };
 
-function backendJobDetail(purchaseRequests: unknown[] = []) {
+function backendJobDetail(
+  purchaseRequests: unknown[] = [],
+  revisit: unknown = null,
+) {
   return {
     job: backendJob,
     visitReports: [backendVisitReport],
     latestInventoryCheck: null,
     purchaseRequests,
-    revisit: null,
+    revisit,
     slaAlerts: [],
     auditTrail: [],
   };

@@ -36,3 +36,16 @@ class ManagerDecisionRequest(BaseModel):
     manager_name: str
     decision: str
     note: str | None = None
+
+
+class ScheduleRevisitRequest(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        extra="forbid",
+    )
+
+    slot_id: str
+    technician_id: str
+    technician_name: str
+    notes: str | None = None

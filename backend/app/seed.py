@@ -55,6 +55,81 @@ def seed_database():
                 )
             )
 
+        existing_ac_job = db.get(Job, "JOB-AC-2041")
+
+        if not existing_ac_job:
+            db.add(
+                Job(
+                    id="JOB-AC-2041",
+                    title=(
+                        "Split AC not cooling — suspected compressor failure"
+                    ),
+                    reported_issue=(
+                        "Indoor unit blows ambient air; outdoor compressor "
+                        "trips breaker after 2 minutes."
+                    ),
+                    status="ASSIGNED",
+                    priority="URGENT",
+                    appliance={
+                        "category": "AC",
+                        "brand": "Voltas",
+                        "modelNumber": "183V Vectra Elite 1.5T",
+                        "capacityLabel": "1.5 Ton Inverter Split AC",
+                        "warrantyStatus": "OUT_OF_WARRANTY",
+                    },
+                    customer={
+                        "id": "CUST-104",
+                        "name": "Ananya Deshmukh",
+                        "phone": "+91 90000 00104 (Synthetic)",
+                        "locality": "Indiranagar",
+                        "city": "Bengaluru",
+                        "addressLine": (
+                            "Flat 302, Palm Grove Residency, 12th Main, "
+                            "Indiranagar"
+                        ),
+                        "preferredWindow": "Today, 09:30 AM – 11:30 AM",
+                    },
+                    assigned_technician={
+                        "id": "tech-01",
+                        "name": "Rohan Verma",
+                        "zone": "Bengaluru East",
+                        "languages": ["Hindi", "English"],
+                    },
+                    scheduled_slot="Today, 09:30 AM – 11:30 AM",
+                    sla_deadline_iso="2026-12-06T12:00:00+05:30",
+                    updated_at_iso="2026-12-05T11:18:00+05:30",
+                )
+            )
+
+        existing_ac_part = db.get(
+            InventoryPart, "CMP-VLT-15T-R32"
+        )
+
+        if not existing_ac_part:
+            db.add(
+                InventoryPart(
+                    id="CMP-VLT-15T-R32",
+                    sku="CMP-VLT-15T-R32",
+                    name=(
+                        "AC Compressor — Voltas 1.5T R32 Inverter Rotary"
+                    ),
+                    category="AC",
+                    compatible_brands=["Voltas"],
+                    compatible_models=["183V Vectra Elite 1.5T"],
+                    available_quantity=0,
+                    min_stock_threshold=1,
+                    unit_price_inr=7850,
+                    warehouse_location="Bengaluru Central Depot",
+                    supplier={
+                        "id": "SUP-DHV-01",
+                        "name": "Deccan HVAC Spares (Synthetic)",
+                        "contactPhone": "+91 80 4000 0112 (Synthetic)",
+                        "leadTimeDays": 1,
+                        "quotePrefix": "QT-DHV",
+                    },
+                )
+            )
+
         existing_part = db.get(
             InventoryPart, "CMP-LG-RF322-INV"
         )

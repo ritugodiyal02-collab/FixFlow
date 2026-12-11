@@ -8,8 +8,10 @@ from app.models import (
     InventoryPart,
     Job,
     PurchaseRequest,
+    RevisitSchedule,
     VisitReport,
 )
+from app.revisit_service import revisit_to_dict
 from app.visit_service import part_is_compatible
 
 
@@ -20,8 +22,14 @@ def job_to_dict(job: Job, db: Session) -> dict:
             PurchaseRequest.status == "PENDING_APPROVAL",
         ).limit(1)
     )
+    confirmed_revisit = db.scalar(
+        select(RevisitSchedule).where(
+            RevisitSchedule.job_id == job.id,
+            RevisitSchedule.status == "CONFIRMED",
+        ).limit(1)
+    )
 
-    return {
+    result = {
         "id": job.id,
         "title": job.title,
         "reportedIssue": job.reported_issue,
@@ -36,6 +44,9 @@ def job_to_dict(job: Job, db: Session) -> dict:
         "pendingPurchaseRequestId": pending_request,
         "hasOpenSlaAlert": False,
     }
+    if confirmed_revisit is not None:
+        result["confirmedRevisitWindow"] = confirmed_revisit.proposed_window
+    return result
 
 
 def inventory_part_to_dict(part: InventoryPart) -> dict:
@@ -222,6 +233,10 @@ def get_job_detail(db: Session, job_id: str) -> dict | None:
         .order_by(AuditLog.timestamp.desc())
     ).all()
 
+    revisit = db.scalar(
+        select(RevisitSchedule).where(RevisitSchedule.job_id == job_id)
+    )
+
     return {
         "job": job_to_dict(job, db),
         "visitReports": [
@@ -234,7 +249,7 @@ def get_job_detail(db: Session, job_id: str) -> dict | None:
             purchase_request_to_dict(request, job, db)
             for request in requests
         ],
-        "revisit": None,
+        "revisit": revisit_to_dict(revisit) if revisit else None,
         "slaAlerts": [],
         "auditTrail": [
             {
@@ -274,12 +289,17 @@ def get_dashboard_summary(db: Session) -> dict:
             func.coalesce(func.sum(PurchaseRequest.total_amount_inr), 0.0)
         ).where(PurchaseRequest.status == "PENDING_APPROVAL")
     )
+    revisits_scheduled_count = db.scalar(
+        select(func.count(RevisitSchedule.id)).where(
+            RevisitSchedule.status == "CONFIRMED"
+        )
+    )
 
     return {
         "activeJobsCount": active_jobs_count,
         "incompleteJobsCount": incomplete_jobs_count,
         "pendingApprovalsCount": pending_approvals_count,
         "openSlaAlertsCount": 0,
-        "revisitsScheduledCount": 0,
+        "revisitsScheduledCount": revisits_scheduled_count,
         "pendingApprovalValueInr": pending_approval_value,
     }

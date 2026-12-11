@@ -1,5 +1,9 @@
 import { ApiError, apiClient } from '@/src/services/apiClient';
-import type { FixFlowDataServices, QueryOptions } from '@/src/services/contracts';
+import type {
+  FixFlowDataServices,
+  QueryOptions,
+  RevisitAvailabilityResponse,
+} from '@/src/services/contracts';
 import type {
   ApplianceCategory,
   CreateVisitReportInput,
@@ -9,7 +13,8 @@ import type {
   InventoryPart,
   ManagerDashboardSummary,
   PurchaseRequest,
-  RevisitEligibility,
+  RevisitSchedule,
+  ScheduleRevisitInput,
   ServiceJob,
   ServiceJobDetail,
   SlaAlert,
@@ -52,13 +57,23 @@ type BackendPurchaseRequest = Omit<
   quote: BackendSupplierQuote;
 };
 
+type BackendRevisitSchedule = Omit<
+  RevisitSchedule,
+  'slotId' | 'linkedPurchaseRequestId' | 'notes'
+> & {
+  slotId: string | null;
+  linkedPurchaseRequestId: string | null;
+  notes: string | null;
+};
+
 type BackendJobDetail = Omit<
   ServiceJobDetail,
-  'job' | 'visitReports' | 'purchaseRequests'
+  'job' | 'visitReports' | 'purchaseRequests' | 'revisit'
 > & {
   job: BackendServiceJob;
   visitReports: BackendVisitReport[];
   purchaseRequests: BackendPurchaseRequest[];
+  revisit: BackendRevisitSchedule | null;
 };
 
 interface BackendSubmitVisitReportResponse {
@@ -105,12 +120,22 @@ function mapPurchaseRequest(request: BackendPurchaseRequest): PurchaseRequest {
   };
 }
 
+function mapRevisit(revisit: BackendRevisitSchedule): RevisitSchedule {
+  return {
+    ...revisit,
+    slotId: revisit.slotId ?? undefined,
+    linkedPurchaseRequestId: revisit.linkedPurchaseRequestId ?? undefined,
+    notes: revisit.notes ?? undefined,
+  };
+}
+
 function mapJobDetail(detail: BackendJobDetail): ServiceJobDetail {
   return {
     ...detail,
     job: mapJob(detail.job),
     visitReports: detail.visitReports.map(mapVisitReport),
     purchaseRequests: detail.purchaseRequests.map(mapPurchaseRequest),
+    revisit: detail.revisit ? mapRevisit(detail.revisit) : null,
   };
 }
 
@@ -248,21 +273,31 @@ export const backendServices: FixFlowDataServices = {
   },
 
   revisits: {
-    async getAvailableSlots() {
-      const eligibility: RevisitEligibility = {
-        eligible: false,
-        code: 'BACKEND_UNAVAILABLE',
-        reason: 'Revisit scheduling is not available in persisted backend mode yet.',
-      };
-      return { eligibility, slots: [] };
+    async getAvailableSlots(jobId, options) {
+      return apiClient.get<RevisitAvailabilityResponse>(
+        `/api/jobs/${encodeURIComponent(jobId)}/revisit-slots`,
+        requestOptions(options),
+      );
     },
 
-    async scheduleRevisit() {
-      throw new ApiError(
-        'Revisit scheduling is not available in persisted backend mode yet.',
-        501,
-        'REVISIT_SCHEDULING_UNAVAILABLE',
+    async scheduleRevisit(jobId, input: ScheduleRevisitInput, options) {
+      const response = await apiClient.post<{
+        revisit: BackendRevisitSchedule;
+        jobDetail: BackendJobDetail;
+      }>(
+        `/api/jobs/${encodeURIComponent(jobId)}/revisit`,
+        {
+          slotId: input.slotId,
+          technicianId: input.technicianId,
+          technicianName: input.technicianName,
+          notes: input.notes,
+        },
+        requestOptions(options),
       );
+      return {
+        revisit: mapRevisit(response.revisit),
+        jobDetail: mapJobDetail(response.jobDetail),
+      };
     },
   },
 };
