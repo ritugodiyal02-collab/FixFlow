@@ -27,6 +27,7 @@ import {
 import {
   WorkflowProgressCard,
 } from '@/src/components/domain/WorkflowProgressCard';
+import { usePolling } from '@/src/hooks/usePolling';
 import { Button } from '@/src/components/ui/Button';
 import { ErrorState, FeedbackBanner, LoadingSkeleton } from '@/src/components/ui/StateBlocks';
 import {
@@ -73,6 +74,14 @@ export function TechnicianJobDetailPage() {
     [jobId],
   );
 
+  // Background polling specifically for manager approval status
+  usePolling({
+    enabled: status === 'success' && detail?.job.status === 'AWAITING_APPROVAL',
+    intervalMs: 20000,
+    onPoll: softReload,
+    isRefreshing,
+  });
+
   // Reset per-job UI state when switching jobs
   useEffect(() => {
     setLastSubmission(null);
@@ -84,6 +93,8 @@ export function TechnicianJobDetailPage() {
   const liveSession = useGeminiLiveSession({
     jobId,
     userRole: user?.role,
+    technicianId: user?.id,
+    technicianName: user?.displayName,
     onJobUpdated: softReload,
   });
 
@@ -651,10 +662,7 @@ export function TechnicianJobDetailPage() {
                     <button
                       type="button"
                       onClick={liveSession.toggleMute}
-                      disabled={
-                        liveSession.connectionState !== 'connected' ||
-                        Boolean(liveSession.pendingReport || liveSession.pendingAction)
-                      }
+                      disabled={liveSession.connectionState !== 'connected'}
                       className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all ${
                         liveSession.isMuted ? 'bg-amber-100 text-amber-700 shadow-inner' : 'bg-white text-emerald-700 shadow-xs'
                       }`}

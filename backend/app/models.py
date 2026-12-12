@@ -71,6 +71,20 @@ class VisitReport(Base):
     observations: Mapped[str] = mapped_column(Text, nullable=False)
     diagnosis: Mapped[str] = mapped_column(Text, nullable=False)
 
+    customer_complaint: Mapped[str | None] = mapped_column(Text)
+    visit_start_iso: Mapped[str | None] = mapped_column(String)
+    visit_end_iso: Mapped[str | None] = mapped_column(String)
+    parts_used: Mapped[list] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    pending_actions: Mapped[list] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    submitted_at_iso: Mapped[str | None] = mapped_column(String)
+    confirmation_key: Mapped[str | None] = mapped_column(
+        String, index=True
+    )
+
     incomplete_reason: Mapped[str | None] = mapped_column(Text)
     required_part_sku: Mapped[str | None] = mapped_column(String)
     required_part_name: Mapped[str | None] = mapped_column(String)
@@ -178,3 +192,35 @@ class RevisitSchedule(Base):
     scheduled_at_iso: Mapped[str] = mapped_column(String, nullable=False)
     updated_at_iso: Mapped[str] = mapped_column(String, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class ConversationContext(Base):
+    """Persisted voice-conversation state for a job and technician.
+
+    This is app-level context (not a Gemini Live session handle). It survives
+    WebSocket disconnects so a new session can be briefed with the previous
+    workflow state. Pending confirmations are stored for review but are never
+    re-executed automatically.
+    """
+
+    __tablename__ = "conversation_contexts"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        String, unique=True, index=True, nullable=False
+    )
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), nullable=False)
+    technician_id: Mapped[str] = mapped_column(String, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    messages: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    workflow_state: Mapped[dict] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    tool_results: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    pending_confirmation: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    last_interaction_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

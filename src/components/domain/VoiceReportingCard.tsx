@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/src/components/ui/Button';
-import { StatusText } from '@/src/components/ui/StatusText';
 import type {
   GeminiLiveSessionState,
   VoiceActivityState,
@@ -58,9 +57,9 @@ export const VOICE_STATE_DISPLAY: Record<
     showLiveDot: false,
   },
   awaiting_confirmation: {
-    label: 'Action required',
+    label: 'Listening · review pending',
     toneClass: 'text-amber-700 font-bold',
-    showLiveDot: false,
+    showLiveDot: true,
   },
   error: {
     label: 'Connection error',
@@ -89,6 +88,26 @@ export function VoiceStateIcon({ state }: { state: VoiceActivityState }) {
   }
 }
 
+function toLocalInput(iso?: string | null): string {
+  if (!iso) {
+    return '';
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function fromLocalInput(value: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
+}
+
 export function VoiceReportingCard({
   job,
   liveSession,
@@ -104,6 +123,8 @@ export function VoiceReportingCard({
     transcript,
     pendingReport,
     pendingAction,
+    pendingPurchase,
+    pendingRevisit,
     isConfirming,
     errorMessage,
     savedMessage,
@@ -114,6 +135,9 @@ export function VoiceReportingCard({
     toggleMute,
     confirmReport,
     confirmAction,
+    confirmPurchase,
+    confirmRevisit,
+    updateReportField,
     clearTranscript,
   } = liveSession;
 
@@ -226,7 +250,7 @@ export function VoiceReportingCard({
               <button
                 type="button"
                 onClick={toggleMute}
-                disabled={connectionState !== 'connected' || Boolean(pendingReport || pendingAction)}
+                disabled={connectionState !== 'connected'}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
                   isMuted 
                     ? 'bg-amber-100 text-amber-700 shadow-inner' 
@@ -302,28 +326,131 @@ export function VoiceReportingCard({
             </div>
           </div>
 
-          <dl className="grid gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2">
-            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Outcome</dt>
-              <dd className="font-bold text-slate-900"><StatusText label={pendingReport.report.outcome} tone="info" /></dd>
+          <p className="text-[11px] text-amber-800 font-medium">
+            Voice and manual edits update this same draft. Nothing is saved until you confirm.
+          </p>
+          <dl className="grid gap-3 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                Customer complaint
+              </label>
+              <input
+                aria-label="Customer complaint"
+                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                value={pendingReport.report.customerComplaint ?? ''}
+                onChange={(event) =>
+                  updateReportField({ customerComplaint: event.target.value })
+                }
+              />
             </div>
             <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Visit Time</dt>
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                Outcome
+              </label>
+              <select
+                aria-label="Visit outcome"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-bold"
+                value={pendingReport.report.outcome}
+                onChange={(event) => updateReportField({ outcome: event.target.value })}
+              >
+                <option value="COMPLETED">Completed</option>
+                <option value="INCOMPLETE">Incomplete</option>
+                <option value="FURTHER_DIAGNOSIS_REQUIRED">Further diagnosis required</option>
+              </select>
+            </div>
+            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Visit time</dt>
               <dd className="font-mono text-slate-900 font-bold">
                 {formatDateTime(pendingReport.report.visitDateTimeIso)}
               </dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Work Performed</dt>
-              <dd className="text-slate-800 font-medium leading-relaxed">{pendingReport.report.workPerformed}</dd>
+            <div>
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                Visit date &amp; time
+              </label>
+              <input
+                type="datetime-local"
+                aria-label="Visit date and time"
+                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                value={toLocalInput(pendingReport.report.visitDateTimeIso)}
+                onChange={(event) => {
+                  const iso = fromLocalInput(event.target.value);
+                  if (iso) updateReportField({ visitDateTimeIso: iso });
+                }}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                Start time
+              </label>
+              <input
+                type="datetime-local"
+                aria-label="Visit start time"
+                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                value={toLocalInput(pendingReport.report.visitStartIso)}
+                onChange={(event) =>
+                  updateReportField({ visitStartIso: fromLocalInput(event.target.value) ?? null })
+                }
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                End time
+              </label>
+              <input
+                type="datetime-local"
+                aria-label="Visit end time"
+                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                value={toLocalInput(pendingReport.report.visitEndIso)}
+                onChange={(event) =>
+                  updateReportField({ visitEndIso: fromLocalInput(event.target.value) ?? null })
+                }
+              />
             </div>
             <div className="sm:col-span-2">
-              <dt className="font-bold text-slate-400 uppercase tracking-widest text-[9px] mb-1">Diagnosis</dt>
-              <dd className="text-slate-900 font-bold leading-relaxed">{pendingReport.report.diagnosis}</dd>
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                Work performed
+              </label>
+              <textarea
+                aria-label="Work performed"
+                rows={2}
+                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                value={pendingReport.report.workPerformed}
+                onChange={(event) =>
+                  updateReportField({ workPerformed: event.target.value })
+                }
+              />
             </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                Diagnosis
+              </label>
+              <textarea
+                aria-label="Diagnosis"
+                rows={2}
+                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold"
+                value={pendingReport.report.diagnosis}
+                onChange={(event) => updateReportField({ diagnosis: event.target.value })}
+              />
+            </div>
+            {pendingReport.report.outcome === 'INCOMPLETE' && (
+              <div className="sm:col-span-2">
+                <label className="mb-1 block font-bold uppercase tracking-widest text-[9px] text-slate-400">
+                  Incomplete reason
+                </label>
+                <input
+                  aria-label="Incomplete reason"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                  value={pendingReport.report.incompleteReason ?? ''}
+                  onChange={(event) =>
+                    updateReportField({ incompleteReason: event.target.value })
+                  }
+                />
+              </div>
+            )}
             {pendingReport.report.requiredPartName && (
               <div className="sm:col-span-2 bg-emerald-50 p-2.5 rounded-lg border border-emerald-100">
-                <dt className="font-bold text-emerald-600 uppercase tracking-widest text-[9px] mb-1">Required Part Identified</dt>
+                <dt className="font-bold text-emerald-600 uppercase tracking-widest text-[9px] mb-1">Required part identified</dt>
                 <dd className="text-emerald-950 font-bold">
                   {pendingReport.report.requiredPartName}
                   {pendingReport.report.requiredPartSku && (
@@ -388,6 +515,97 @@ export function VoiceReportingCard({
               onClick={() => confirmAction(false)}
               disabled={isConfirming}
               className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 px-6 rounded-xl transition-all"
+            >
+              <X className="h-4 w-4" />
+              <span>Cancel</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Confirmation: Staged Purchase Request */}
+      {pendingPurchase && (
+        <div
+          aria-label="Confirm purchase request"
+          className="rounded-2xl border-2 border-amber-200 bg-white p-5 space-y-4 shadow-lg relative z-10 animate-in fade-in slide-in-from-bottom-2"
+        >
+          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-tight">
+            Confirm purchase request
+          </h3>
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+            <p className="text-xs text-slate-600 font-medium uppercase tracking-widest mb-2">Summary</p>
+            <p className="text-sm font-bold text-slate-950">{pendingPurchase.summary}</p>
+            <p className="mt-2 text-[11px] text-slate-600">{pendingPurchase.message}</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => confirmPurchase(true)}
+              disabled={isConfirming}
+              className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition-all shadow-md active:scale-95"
+            >
+              <Check className="h-4 w-4" />
+              <span>{isConfirming ? 'Saving...' : 'Confirm request'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => confirmPurchase(false)}
+              disabled={isConfirming}
+              className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 px-6 rounded-xl transition-all active:scale-95"
+            >
+              <X className="h-4 w-4" />
+              <span>Cancel</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Confirmation: Revisit Scheduling */}
+      {pendingRevisit && (
+        <div
+          aria-label="Confirm revisit booking"
+          className="rounded-2xl border-2 border-amber-200 bg-white p-5 space-y-4 shadow-lg relative z-10 animate-in fade-in slide-in-from-bottom-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-tight">
+                Confirm Revisit Booking
+              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Review appointment details before scheduling
+              </p>
+            </div>
+            <div className="px-2 py-1 rounded-md bg-amber-100 border border-amber-200 text-[10px] font-bold text-amber-700 uppercase tracking-widest">
+              Action Required
+            </div>
+          </div>
+
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Appointment Slot</p>
+              <p className="text-sm font-black text-slate-900">{pendingRevisit.windowLabel}</p>
+            </div>
+            {pendingRevisit.notes && (
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Technician Notes</p>
+                <p className="text-xs font-medium text-slate-700 italic">"{pendingRevisit.notes}"</p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <button
+              onClick={() => confirmRevisit(true)}
+              disabled={isConfirming}
+              className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition-all shadow-md active:scale-95"
+            >
+              <Check className="h-4 w-4" />
+              <span>{isConfirming ? 'Booking...' : 'Confirm Revisit'}</span>
+            </button>
+            <button
+              onClick={() => confirmRevisit(false)}
+              disabled={isConfirming}
+              className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 px-6 rounded-xl transition-all active:scale-95"
             >
               <X className="h-4 w-4" />
               <span>Cancel</span>

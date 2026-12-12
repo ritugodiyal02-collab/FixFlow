@@ -23,26 +23,35 @@ test('audio is blocked until Gemini sends the connected event', () => {
     socketIsActive: true,
     socketOpen: true,
     muted: false,
-    pendingConfirmation: false,
   };
 
   assert.equal(shouldTransmitAudio({ ...base, geminiReady: false }), false);
   assert.equal(shouldTransmitAudio({ ...base, geminiReady: true }), true);
 });
 
-test('audio is blocked when the socket is stale, muted, or awaiting confirmation', () => {
+test('audio is blocked when the socket is stale or muted', () => {
   const readyState = {
     socketIsActive: true,
     socketOpen: true,
     geminiReady: true,
     muted: false,
-    pendingConfirmation: false,
   };
 
   assert.equal(shouldTransmitAudio({ ...readyState, socketIsActive: false }), false);
   assert.equal(shouldTransmitAudio({ ...readyState, socketOpen: false }), false);
   assert.equal(shouldTransmitAudio({ ...readyState, muted: true }), false);
-  assert.equal(shouldTransmitAudio({ ...readyState, pendingConfirmation: true }), false);
+});
+
+test('audio stays active while a report preview is pending', () => {
+  // Pending confirmations are deliberately not part of the audio gate. Voice
+  // corrections must keep streaming while the preview is open.
+  const base = {
+    socketIsActive: true,
+    socketOpen: true,
+    geminiReady: true,
+    muted: false,
+  };
+  assert.equal(shouldTransmitAudio(base), true);
 });
 
 test('stale socket callbacks cannot be treated as the active session', () => {

@@ -35,12 +35,22 @@ type BackendVisitReport = Omit<
   | 'requiredPartName'
   | 'requiredQuantity'
   | 'additionalNotes'
+  | 'customerComplaint'
+  | 'visitStartIso'
+  | 'visitEndIso'
+  | 'partsUsed'
+  | 'pendingActions'
 > & {
   incompleteReason: string | null;
   requiredPartSku: string | null;
   requiredPartName: string | null;
   requiredQuantity: number | null;
   additionalNotes: string | null;
+  customerComplaint: string | null;
+  visitStartIso: string | null;
+  visitEndIso: string | null;
+  partsUsed: string[] | null;
+  pendingActions: string[] | null;
 };
 
 type BackendSupplierQuote = Omit<SupplierQuote, 'supplierId' | 'supplierContact'> & {
@@ -104,6 +114,11 @@ function mapVisitReport(report: BackendVisitReport): VisitReport {
     requiredPartName: report.requiredPartName ?? undefined,
     requiredQuantity: report.requiredQuantity ?? undefined,
     additionalNotes: report.additionalNotes ?? undefined,
+    customerComplaint: report.customerComplaint ?? undefined,
+    visitStartIso: report.visitStartIso ?? undefined,
+    visitEndIso: report.visitEndIso ?? undefined,
+    partsUsed: report.partsUsed ?? undefined,
+    pendingActions: report.pendingActions ?? undefined,
   };
 }
 
@@ -144,6 +159,11 @@ function toVisitReportRequest(input: CreateVisitReportInput): CreateVisitReportI
     technicianId: input.technicianId,
     technicianName: input.technicianName,
     visitDateTimeIso: input.visitDateTimeIso,
+    visitStartIso: input.visitStartIso,
+    visitEndIso: input.visitEndIso,
+    customerComplaint: input.customerComplaint,
+    partsUsed: input.partsUsed,
+    pendingActions: input.pendingActions,
     workPerformed: input.workPerformed,
     observations: input.observations,
     diagnosis: input.diagnosis,

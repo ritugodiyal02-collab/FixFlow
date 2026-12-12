@@ -5,6 +5,8 @@ schedule. Persisting confirmed revisits keeps the technician and manager views
 honest without integrating a real calendar.
 """
 
+from datetime import datetime, timezone, timedelta
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,55 +16,52 @@ from app.schemas import ScheduleRevisitRequest
 from app.visit_service import add_audit, new_id, now_iso
 
 
-SLOT_TEMPLATES = [
-    {
-        "id": "SLOT-2026-12-07-AM1",
-        "dateLabel": "Mon, 7 Dec",
-        "timeWindow": "10:00 AM – 12:00 PM",
-        "startIso": "2026-12-07T10:00:00+05:30",
-        "endIso": "2026-12-07T12:00:00+05:30",
-        "defaultAvailable": True,
-        "defaultUnavailableReason": None,
-    },
-    {
-        "id": "SLOT-2026-12-07-PM1",
-        "dateLabel": "Mon, 7 Dec",
-        "timeWindow": "02:00 PM – 04:00 PM",
-        "startIso": "2026-12-07T14:00:00+05:30",
-        "endIso": "2026-12-07T16:00:00+05:30",
-        "defaultAvailable": False,
-        "defaultUnavailableReason": "Technician route occupied (synthetic schedule)",
-    },
-    {
-        "id": "SLOT-2026-12-07-PM2",
-        "dateLabel": "Mon, 7 Dec",
-        "timeWindow": "04:30 PM – 06:30 PM",
-        "startIso": "2026-12-07T16:30:00+05:30",
-        "endIso": "2026-12-07T18:30:00+05:30",
-        "defaultAvailable": True,
-        "defaultUnavailableReason": None,
-    },
-    {
-        "id": "SLOT-2026-12-08-AM1",
-        "dateLabel": "Tue, 8 Dec",
-        "timeWindow": "09:30 AM – 11:30 AM",
-        "startIso": "2026-12-08T09:30:00+05:30",
-        "endIso": "2026-12-08T11:30:00+05:30",
-        "defaultAvailable": True,
-        "defaultUnavailableReason": None,
-    },
-    {
-        "id": "SLOT-2026-12-08-PM1",
-        "dateLabel": "Tue, 8 Dec",
-        "timeWindow": "02:00 PM – 04:00 PM",
-        "startIso": "2026-12-08T14:00:00+05:30",
-        "endIso": "2026-12-08T16:00:00+05:30",
-        "defaultAvailable": True,
-        "defaultUnavailableReason": None,
-    },
-]
+IST = timezone(timedelta(hours=5, minutes=30))
 
-_SLOTS_BY_ID = {slot["id"]: slot for slot in SLOT_TEMPLATES}
+
+def get_ist_now() -> datetime:
+    return datetime.now(IST)
+
+
+def get_slot_templates(now: datetime | None = None) -> list[dict]:
+    if now is None:
+        now = get_ist_now()
+    
+    templates = []
+    # Generate slots for today and the next 3 days
+    for i in range(4):
+        date = now + timedelta(days=i)
+        date_str = date.strftime("%Y-%m-%d")
+        # Mon, 7 Dec format
+        date_label = date.strftime(f"%a, {date.day} %b")
+        
+        # Standard synthetic slots per day
+        day_slots = [
+            ("AM1", "10:00 AM – 12:00 PM", 10, 0, 12, 0),
+            ("PM1", "02:00 PM – 04:00 PM", 14, 0, 16, 0),
+            ("PM2", "04:30 PM – 06:30 PM", 16, 30, 18, 30),
+        ]
+        
+        for suffix, time_window, start_h, start_m, end_h, end_m in day_slots:
+            start_dt = datetime(date.year, date.month, date.day, start_h, start_m, tzinfo=IST)
+            end_dt = datetime(date.year, date.month, date.day, end_h, end_m, tzinfo=IST)
+            
+            if start_dt > now:
+                # Mark PM1 as occupied for a bit of synthetic variety
+                is_available = suffix != "PM1"
+                templates.append({
+                    "id": f"SLOT-{date_str}-{suffix}",
+                    "dateLabel": date_label,
+                    "timeWindow": time_window,
+                    "startIso": start_dt.isoformat(),
+                    "endIso": end_dt.isoformat(),
+                    "defaultAvailable": is_available,
+                    "defaultUnavailableReason": (
+                        "Technician route occupied (synthetic schedule)" 
+                        if not is_available else None
+                    ),
+                })
+    return templates
 
 
 def revisit_to_dict(revisit: RevisitSchedule) -> dict:
@@ -235,7 +234,7 @@ def _booked_slot_ids(db: Session, job: Job) -> set[str]:
 def build_revisit_slots(db: Session, job: Job) -> list[dict]:
     booked = _booked_slot_ids(db, job)
     slots = []
-    for template in SLOT_TEMPLATES:
+    for template in get_slot_templates():
         already_booked = template["id"] in booked
         available = bool(template["defaultAvailable"]) and not already_booked
         unavailable_reason = template["defaultUnavailableReason"]
@@ -278,6 +277,9 @@ def schedule_revisit(
     job_id: str,
     request: ScheduleRevisitRequest,
 ) -> dict:
+    import logging
+    logger = logging.getLogger("uvicorn.error")
+    logger.info(f"schedule_revisit starting for job {job_id}, slot {request.slot_id}")
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -305,7 +307,11 @@ def schedule_revisit(
     if not eligibility["eligible"]:
         raise HTTPException(status_code=409, detail=eligibility["reason"])
 
-    slot = _SLOTS_BY_ID.get(request.slot_id.strip())
+    templates = get_slot_templates()
+    slot = next(
+        (t for t in templates if t["id"] == request.slot_id.strip()), 
+        None
+    )
     if slot is None:
         raise HTTPException(
             status_code=422,
@@ -369,4 +375,5 @@ def schedule_revisit(
         db.rollback()
         raise
     db.refresh(revisit)
+    logger.info(f"schedule_revisit succeeded for job {job_id}, revisit {revisit.id}")
     return revisit_to_dict(revisit)

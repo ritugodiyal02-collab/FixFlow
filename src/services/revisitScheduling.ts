@@ -20,54 +20,6 @@ interface SyntheticSlotTemplate {
 }
 
 /**
- * Deterministic synthetic availability schedule for prototype demonstration.
- * Does not integrate with Google Calendar or any external booking system.
- */
-const SYNTHETIC_SLOT_TEMPLATES: readonly SyntheticSlotTemplate[] = [
-  {
-    id: 'SLOT-2026-12-07-AM1',
-    dateLabel: 'Mon, 7 Dec',
-    timeWindow: '10:00 AM – 12:00 PM',
-    startIso: '2026-12-07T10:00:00+05:30',
-    endIso: '2026-12-07T12:00:00+05:30',
-    defaultAvailable: true,
-  },
-  {
-    id: 'SLOT-2026-12-07-PM1',
-    dateLabel: 'Mon, 7 Dec',
-    timeWindow: '02:00 PM – 04:00 PM',
-    startIso: '2026-12-07T14:00:00+05:30',
-    endIso: '2026-12-07T16:00:00+05:30',
-    defaultAvailable: false,
-    defaultUnavailableReason: 'Technician route occupied (synthetic schedule)',
-  },
-  {
-    id: 'SLOT-2026-12-07-PM2',
-    dateLabel: 'Mon, 7 Dec',
-    timeWindow: '04:30 PM – 06:30 PM',
-    startIso: '2026-12-07T16:30:00+05:30',
-    endIso: '2026-12-07T18:30:00+05:30',
-    defaultAvailable: true,
-  },
-  {
-    id: 'SLOT-2026-12-08-AM1',
-    dateLabel: 'Tue, 8 Dec',
-    timeWindow: '09:30 AM – 11:30 AM',
-    startIso: '2026-12-08T09:30:00+05:30',
-    endIso: '2026-12-08T11:30:00+05:30',
-    defaultAvailable: true,
-  },
-  {
-    id: 'SLOT-2026-12-08-PM1',
-    dateLabel: 'Tue, 8 Dec',
-    timeWindow: '02:00 PM – 04:00 PM',
-    startIso: '2026-12-08T14:00:00+05:30',
-    endIso: '2026-12-08T16:00:00+05:30',
-    defaultAvailable: true,
-  },
-];
-
-/**
  * Evaluates deterministic revisit scheduling rules for a service job:
  * 1. Duplicate confirmed revisits on an active job are blocked.
  * 2. Completed jobs cannot schedule revisits.
@@ -158,6 +110,7 @@ export function evaluateRevisitEligibility(params: {
 /**
  * Generates synthetic revisit availability slots for the job's technician,
  * marking slots already booked in the session mock store as unavailable.
+ * Ensures only future slots are returned.
  */
 export function generateSyntheticRevisitSlots(params: {
   job: ServiceJob;
@@ -175,7 +128,62 @@ export function generateSyntheticRevisitSlots(params: {
       .map((revisit) => revisit.slotId as string),
   );
 
-  return SYNTHETIC_SLOT_TEMPLATES.map((template) => {
+  const now = new Date();
+  const templates: SyntheticSlotTemplate[] = [];
+
+  // Generate slots for today and the next 3 days
+  for (let i = 0; i < 4; i++) {
+    const date = new Date();
+    date.setDate(now.getDate() + i);
+
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const day = date.getDate();
+
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dateLabel = `${days[date.getDay()]}, ${day} ${months[month]}`;
+
+    const daySlots = [
+      { suffix: 'AM1', timeWindow: '10:00 AM – 12:00 PM', h: 10, m: 0, durationH: 2 },
+      { suffix: 'PM1', timeWindow: '02:00 PM – 04:00 PM', h: 14, m: 0, durationH: 2 },
+      { suffix: 'PM2', timeWindow: '04:30 PM – 06:30 PM', h: 16, m: 30, durationH: 2 },
+    ];
+
+    for (const slot of daySlots) {
+      // Create date objects for comparison (local time of the browser/env)
+      const startDt = new Date(year, month, day, slot.h, slot.m);
+      const endDt = new Date(startDt.getTime() + slot.durationH * 60 * 60 * 1000);
+
+      if (startDt > now) {
+        const isDefaultAvailable = slot.suffix !== 'PM1';
+        
+        // Manual ISO string with IST offset for consistency with backend
+        const toIstIso = (d: Date) => {
+          // IST is UTC+5:30. Since we created startDt in local time, 
+          // we should represent it as IST if we want to match backend exactly.
+          // For the demo, we can just use the local time ISO but with the +05:30 suffix 
+          // if we assume the demo runs in IST.
+          const pad = (n: number) => String(n).padStart(2, '0');
+          return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}+05:30`;
+        };
+
+        templates.push({
+          id: `SLOT-${dateStr}-${slot.suffix}`,
+          dateLabel,
+          timeWindow: slot.timeWindow,
+          startIso: toIstIso(startDt),
+          endIso: toIstIso(endDt),
+          defaultAvailable: isDefaultAvailable,
+          defaultUnavailableReason: isDefaultAvailable ? undefined : 'Technician route occupied (synthetic schedule)',
+        });
+      }
+    }
+  }
+
+  return templates.map((template) => {
     const alreadyBooked = bookedSlotIds.has(template.id);
     const available = template.defaultAvailable && !alreadyBooked;
 

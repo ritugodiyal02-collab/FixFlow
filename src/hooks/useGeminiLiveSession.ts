@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appConfig } from '@/src/config/env';
+import { dataServices } from '@/src/services';
+import { applyPreviewFieldEdits } from '@/src/utils/visitPreview';
 import {
   closeVoiceSocket,
   isActiveVoiceSocket,
   shouldBlockStart,
   shouldTransmitAudio,
 } from '@/src/services/voiceConnectionPolicy';
-import type { UserRole } from '@/src/types/domain';
+import type { UserRole, VisitOutcome } from '@/src/types/domain';
 
 export interface VisitPreview {
   visitDateTimeIso: string;
+  visitStartIso?: string | null;
+  visitEndIso?: string | null;
+  customerComplaint?: string | null;
+  partsUsed?: string[] | null;
+  pendingActions?: string[] | null;
+  submittedAtIso?: string | null;
   workPerformed: string;
   observations: string;
   diagnosis: string;
@@ -33,6 +41,24 @@ export interface PendingActionConfirmation {
   jobId: string;
   summary: string;
   message: string;
+}
+
+export interface PendingPurchaseConfirmation {
+  confirmationId: string;
+  partName: string;
+  partSku: string;
+  quantity: number;
+  shortageQuantity: number;
+  totalAmountInr: number;
+  summary: string;
+  message: string;
+}
+
+export interface PendingRevisitConfirmation {
+  confirmationId: string;
+  slotId: string;
+  windowLabel: string;
+  notes?: string | null;
 }
 
 export interface TranscriptTurn {
@@ -74,6 +100,8 @@ export interface LiveSessionActivity {
 export interface UseGeminiLiveSessionOptions {
   jobId: string;
   userRole?: UserRole;
+  technicianId?: string;
+  technicianName?: string;
   onJobUpdated?: () => void;
 }
 
@@ -86,6 +114,8 @@ export interface GeminiLiveSessionState {
   transcript: TranscriptTurn[];
   pendingReport: PendingReport | null;
   pendingAction: PendingActionConfirmation | null;
+  pendingPurchase: PendingPurchaseConfirmation | null;
+  pendingRevisit: PendingRevisitConfirmation | null;
   isConfirming: boolean;
   errorMessage: string | null;
   savedMessage: string | null;
@@ -97,6 +127,10 @@ export interface GeminiLiveSessionState {
   toggleMute: () => void;
   confirmReport: (approved: boolean) => void;
   confirmAction: (approved: boolean) => void;
+  confirmPurchase: (approved: boolean) => void;
+  confirmRevisit: (approved: boolean) => void;
+  /** Edit the active preview. Voice and manual edits share this single state. */
+  updateReportField: (fields: Record<string, string | number | string[] | null>) => void;
   clearTranscript: () => void;
 }
 
@@ -186,6 +220,8 @@ export interface VoiceStartupSession {
 export function useGeminiLiveSession({
   jobId,
   userRole,
+  technicianId,
+  technicianName,
   onJobUpdated,
 }: UseGeminiLiveSessionOptions): GeminiLiveSessionState {
   const [connectionState, setConnectionState] = useState<VoiceConnectionState>('disconnected');
@@ -196,6 +232,8 @@ export function useGeminiLiveSession({
   const [transcript, setTranscript] = useState<TranscriptTurn[]>([]);
   const [pendingReport, setPendingReport] = useState<PendingReport | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingActionConfirmation | null>(null);
+  const [pendingPurchase, setPendingPurchase] = useState<PendingPurchaseConfirmation | null>(null);
+  const [pendingRevisit, setPendingRevisit] = useState<PendingRevisitConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -218,10 +256,16 @@ export function useGeminiLiveSession({
   const readyRef = useRef(false);
   const sessionGenerationRef = useRef(0);
   const connectionStateRef = useRef<VoiceConnectionState>('disconnected');
+  const pendingReportRef = useRef<PendingReport | null>(null);
+  const confirmationSentRef = useRef<string | null>(null);
 
   useEffect(() => {
     connectionStateRef.current = connectionState;
   }, [connectionState]);
+
+  useEffect(() => {
+    pendingReportRef.current = pendingReport;
+  }, [pendingReport]);
 
   useEffect(() => {
     onJobUpdatedRef.current = onJobUpdated;
@@ -295,10 +339,13 @@ export function useGeminiLiveSession({
     readyRef.current = false;
     setPendingReport(null);
     setPendingAction(null);
+    setPendingPurchase(null);
+    setPendingRevisit(null);
+    confirmationSentRef.current = null;
     setIsConfirming(false);
   }, []);
 
-  const teardownSession = useCallback(() => {
+  const teardownSession = useCallback((preservePending = false) => {
     // Invalidate every callback captured by the previous socket.
     sessionGenerationRef.current += 1;
     startingRef.current = false;
@@ -313,11 +360,14 @@ export function useGeminiLiveSession({
       socket.onopen = null;
       closeVoiceSocket(socket);
     }
-    resetPendingState();
+    if (!preservePending) {
+      resetPendingState();
+    }
   }, [releaseAudio, resetPendingState]);
 
   const stopSession = useCallback(() => {
-    teardownSession();
+    // Keep the staged report reviewable and confirmable after disconnect.
+    teardownSession(true);
     mutedRef.current = false;
     setIsMuted(false);
     setConnectionState('disconnected');
@@ -429,7 +479,7 @@ export function useGeminiLiveSession({
         } else if (message.status === 'connecting') {
           readyRef.current = false;
           setConnectionState('connecting');
-          setStatusMessage('Opening Gemini Live session...');
+          setStatusMessage(String(message.message ?? 'Opening Gemini Live session...'));
         } else if (message.status === 'error') {
           readyRef.current = false;
           emitStartupLog('gemini_ready_failed');
@@ -441,6 +491,21 @@ export function useGeminiLiveSession({
           resetPendingState();
           pushActivity('voice_session', 'Voice connection failed', detail, 'failed');
         }
+      } else if (message.type === 'revisit_confirmation') {
+        pendingRef.current = true;
+        setPendingRevisit({
+          confirmationId: String(message.confirmationId),
+          slotId: String(message.slotId),
+          windowLabel: String(message.windowLabel),
+          notes: message.notes ? String(message.notes) : null,
+        });
+        setIsConfirming(false);
+        pushActivity(
+          'job_status',
+          'Revisit scheduling awaiting confirmation',
+          `Selected slot: ${message.windowLabel}. Technician confirmation required.`,
+          'in_progress',
+        );
       } else if (message.type === 'transcription') {
         const speaker = message.speaker === 'output' ? 'assistant' : 'technician';
         const text = String(message.text ?? '').trim();
@@ -460,12 +525,71 @@ export function useGeminiLiveSession({
           technician: String(message.technician ?? 'Technician'),
         });
         setIsConfirming(false);
+        const acknowledgement = String(message.acknowledgement ?? '');
+        if (acknowledgement) {
+          // Natural acknowledgement of the reported outcome, not a confirmation.
+          setStatusMessage(acknowledgement);
+          pushActivity(
+            'visit_reporting',
+            'Outcome acknowledged',
+            acknowledgement,
+            'completed',
+          );
+        }
         pushActivity(
           'visit_reporting',
           'Visit report prepared for review',
           `Outcome: ${preview.outcome}. Waiting for technician confirmation before saving.`,
           'in_progress',
         );
+      } else if (message.type === 'report_updated') {
+        // Voice and manual edits arrive here with the original confirmation ID.
+        const confirmationId = String(message.confirmationId ?? '');
+        setPendingReport((current) =>
+          current && current.confirmationId === confirmationId
+            ? {
+                ...current,
+                report: message.report as VisitPreview,
+              }
+            : current,
+        );
+        pushActivity(
+          'visit_reporting',
+          'Report preview updated',
+          `${message.source === 'VOICE' ? 'Voice' : 'Manual'} correction applied to the same draft.`,
+          'in_progress',
+        );
+      } else if (message.type === 'purchase_confirmation') {
+        pendingRef.current = true;
+        setPendingPurchase({
+          confirmationId: String(message.confirmationId ?? ''),
+          partName: String(message.partName ?? ''),
+          partSku: String(message.partSku ?? ''),
+          quantity: Number(message.quantity ?? 0),
+          shortageQuantity: Number(message.shortageQuantity ?? 0),
+          totalAmountInr: Number(message.totalAmountInr ?? 0),
+          summary: String(message.summary ?? ''),
+          message: String(message.message ?? ''),
+        });
+        setIsConfirming(false);
+        pushActivity(
+          'purchase_request',
+          'Purchase request awaiting confirmation',
+          String(message.summary ?? 'Confirm before anything is saved.'),
+          'in_progress',
+        );
+      } else if (message.type === 'purchase_recorded') {
+        pendingRef.current = false;
+        setPendingPurchase(null);
+        setIsConfirming(false);
+        setSavedMessage('Purchase request saved and routed for manager approval.');
+        pushActivity(
+          'purchase_request',
+          'Purchase request saved',
+          'Awaiting manager approval. No supplier order was placed.',
+          'completed',
+        );
+        onJobUpdatedRef.current?.();
       } else if (message.type === 'action_confirmation') {
         pendingRef.current = true;
         const summary = String(message.summary ?? '');
@@ -485,6 +609,7 @@ export function useGeminiLiveSession({
         );
       } else if (message.type === 'visit_recorded') {
         pendingRef.current = false;
+        confirmationSentRef.current = null;
         const visitReport = message.visitReport as { id?: string; outcome?: string } | undefined;
         const purchaseRequest = message.purchaseRequest as
           | { id?: string; partName?: string; shortageQuantity?: number }
@@ -511,6 +636,8 @@ export function useGeminiLiveSession({
         onJobUpdatedRef.current?.();
       } else if (message.type === 'job_status_updated') {
         pendingRef.current = false;
+        setPendingAction(null);
+        setPendingRevisit(null);
         const job = message.job as { status?: string } | undefined;
         const nextStatus = job?.status ?? 'COMPLETED';
         setSavedMessage(`Job status updated to ${nextStatus}.`);
@@ -523,10 +650,27 @@ export function useGeminiLiveSession({
           'completed',
         );
         onJobUpdatedRef.current?.();
+      } else if (message.type === 'revisit_recorded') {
+        pendingRef.current = false;
+        setPendingRevisit(null);
+        const revisit = message.revisit as { id?: string; proposedWindow?: string } | undefined;
+        setSavedMessage(`Revisit ${revisit?.id || ''} confirmed for ${revisit?.proposedWindow || ''}.`);
+        setPendingAction(null);
+        setIsConfirming(false);
+        pushActivity(
+          'job_status',
+          'Revisit scheduled',
+          `Confirmed for ${revisit?.proposedWindow || 'selected window'} on ${jobId}.`,
+          'completed',
+        );
+        onJobUpdatedRef.current?.();
       } else if (message.type === 'report_cancelled' || message.type === 'confirmation_cancelled') {
         pendingRef.current = false;
+        confirmationSentRef.current = null;
         setPendingReport(null);
         setPendingAction(null);
+        setPendingPurchase(null);
+        setPendingRevisit(null);
         setIsConfirming(false);
         pushActivity(
           'visit_reporting',
@@ -553,14 +697,15 @@ export function useGeminiLiveSession({
       return;
     }
     if (existingSocket) {
-      teardownSession();
+      // A new session must not replay stale actions, but the preview stays on
+      // screen for fresh technician review and confirmation.
+      teardownSession(true);
     }
 
     startingRef.current = true;
     const generation = sessionGenerationRef.current + 1;
     sessionGenerationRef.current = generation;
     readyRef.current = false;
-    resetPendingState();
     setTranscript([]);
     setSessionActivities([]);
 
@@ -634,12 +779,18 @@ export function useGeminiLiveSession({
         isActiveVoiceSocket(socketRef.current, socket) &&
         sessionGenerationRef.current === generation;
 
-      socket.onmessage = (event: MessageEvent<string>) => {
-        if (!isCurrentSocket()) {
-          return;
-        }
+    socket.onmessage = (event: MessageEvent<string>) => {
+      if (!isCurrentSocket()) {
+        return;
+      }
+      try {
+        console.debug('[FixFlow voice] WebSocket message received:', event.data.slice(0, 200));
         handleServerMessage(event.data);
-      };
+      } catch (error) {
+        console.error('[FixFlow voice] Error in handleServerMessage:', error);
+        setIsConfirming(false);
+      }
+    };
       socket.onerror = () => {
         if (!isCurrentSocket()) {
           return;
@@ -664,7 +815,9 @@ export function useGeminiLiveSession({
         readyRef.current = false;
         startingRef.current = false;
         releaseAudio();
-        resetPendingState();
+        // Keep any staged report editable and confirmable after a disconnect.
+        pendingRef.current = false;
+        readyRef.current = false;
         setConnectionState((current) => (current === 'error' ? 'error' : 'disconnected'));
         setStatusMessage((current) => (current === 'Connection failed' ? current : 'Voice session inactive'));
       };
@@ -686,7 +839,6 @@ export function useGeminiLiveSession({
               socketOpen: socket.readyState === WebSocket.OPEN,
               geminiReady: readyRef.current,
               muted: mutedRef.current,
-              pendingConfirmation: pendingRef.current,
             })
           ) {
             setMicLevel(0);
@@ -754,19 +906,102 @@ export function useGeminiLiveSession({
     });
   }, []);
 
-  const confirmReport = useCallback((approved: boolean) => {
-    if (!pendingReport || socketRef.current?.readyState !== WebSocket.OPEN) {
-      return;
-    }
-    setIsConfirming(true);
-    socketRef.current.send(
-      JSON.stringify({
-        type: 'confirm_visit',
-        confirmationId: pendingReport.confirmationId,
-        approved,
-      }),
-    );
-  }, [pendingReport]);
+  /**
+   * Voice corrections and manual field edits both flow through this function,
+   * so the same pending report state is updated in place. It never saves.
+   */
+  const updateReportField = useCallback(
+    (fields: Record<string, string | number | string[] | null>) => {
+      const active = pendingReportRef.current;
+      if (!active) {
+        return;
+      }
+      const result = applyPreviewFieldEdits(active.report, fields);
+      if (!result.ok) {
+        setErrorMessage(result.error ?? 'Unable to update the report preview.');
+        return;
+      }
+      const updated: PendingReport = { ...active, report: result.preview };
+      pendingReportRef.current = updated;
+      setPendingReport(updated);
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            type: 'update_report',
+            confirmationId: active.confirmationId,
+            fields,
+          }),
+        );
+      }
+    },
+    [],
+  );
+
+  const confirmReport = useCallback(
+    async (approved: boolean) => {
+      const active = pendingReportRef.current;
+      if (!active || confirmationSentRef.current === active.confirmationId) {
+        return;
+      }
+      if (!approved) {
+        pendingReportRef.current = null;
+        confirmationSentRef.current = null;
+        setPendingReport(null);
+        setIsConfirming(false);
+        return;
+      }
+      confirmationSentRef.current = active.confirmationId;
+      setIsConfirming(true);
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            type: 'confirm_visit',
+            confirmationId: active.confirmationId,
+            approved: true,
+          }),
+        );
+        return;
+      }
+      // Voice may have disconnected. The explicit button press still saves
+      // through the normal REST path, so manual confirmation keeps working.
+      try {
+        const report = active.report;
+        const result = await dataServices.jobs.submitVisitReport(jobId, {
+          technicianId: technicianId ?? 'tech-01',
+          technicianName: technicianName ?? 'Rohan Verma',
+          visitDateTimeIso: report.visitDateTimeIso,
+          visitStartIso: report.visitStartIso ?? undefined,
+          visitEndIso: report.visitEndIso ?? undefined,
+          customerComplaint: report.customerComplaint ?? undefined,
+          partsUsed: report.partsUsed ?? undefined,
+          pendingActions: report.pendingActions ?? undefined,
+          workPerformed: report.workPerformed,
+          observations: report.observations,
+          diagnosis: report.diagnosis,
+          outcome: report.outcome as VisitOutcome,
+          incompleteReason: report.incompleteReason ?? undefined,
+          requiredPartSku: report.requiredPartSku ?? undefined,
+          requiredPartName: report.requiredPartName ?? undefined,
+          requiredQuantity: report.requiredQuantity ?? undefined,
+          additionalNotes: report.additionalNotes ?? undefined,
+        });
+        setSavedMessage(`Visit ${result.visitReport.id} saved successfully.`);
+        setPendingReport(null);
+        pendingReportRef.current = null;
+        onJobUpdatedRef.current?.();
+      } catch (error) {
+        confirmationSentRef.current = null;
+        setErrorMessage(
+          error instanceof Error ? error.message : 'Unable to save the visit report.',
+        );
+      } finally {
+        setIsConfirming(false);
+      }
+    },
+    [jobId, technicianId, technicianName],
+  );
 
   const confirmAction = useCallback((approved: boolean) => {
     if (!pendingAction || socketRef.current?.readyState !== WebSocket.OPEN) {
@@ -782,6 +1017,34 @@ export function useGeminiLiveSession({
     );
   }, [pendingAction]);
 
+  const confirmPurchase = useCallback((approved: boolean) => {
+    if (!pendingPurchase || socketRef.current?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    setIsConfirming(true);
+    socketRef.current.send(
+      JSON.stringify({
+        type: 'confirm_purchase',
+        confirmationId: pendingPurchase.confirmationId,
+        approved,
+      }),
+    );
+  }, [pendingPurchase]);
+
+  const confirmRevisit = useCallback((approved: boolean) => {
+    if (!pendingRevisit || socketRef.current?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    setIsConfirming(true);
+    socketRef.current.send(
+      JSON.stringify({
+        type: 'confirm_revisit',
+        confirmationId: pendingRevisit.confirmationId,
+        approved,
+      }),
+    );
+  }, [pendingRevisit]);
+
   const clearTranscript = useCallback(() => {
     setTranscript([]);
   }, []);
@@ -793,7 +1056,7 @@ export function useGeminiLiveSession({
     if (connectionState === 'error') return 'error';
     if (connectionState === 'connecting') return 'connecting';
     if (connectionState === 'disconnected') return 'disconnected';
-    if (pendingReport || pendingAction) return 'awaiting_confirmation';
+    if (pendingReport || pendingAction || pendingPurchase || pendingRevisit) return 'awaiting_confirmation';
     if (isSpeaking) return 'speaking';
     if (isMuted) return 'muted';
     return 'listening';
@@ -808,6 +1071,8 @@ export function useGeminiLiveSession({
     transcript,
     pendingReport,
     pendingAction,
+    pendingPurchase,
+    pendingRevisit,
     isConfirming,
     errorMessage,
     savedMessage,
@@ -819,6 +1084,9 @@ export function useGeminiLiveSession({
     toggleMute,
     confirmReport,
     confirmAction,
+    confirmPurchase,
+    confirmRevisit,
+    updateReportField,
     clearTranscript,
   };
 }

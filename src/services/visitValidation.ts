@@ -31,6 +31,35 @@ export function validateVisitReportInput(input: CreateVisitReportInput): VisitVa
     errors.visitDateTimeIso = 'Enter a valid visit date and time.';
   }
 
+  // The visit window is editable, but it must be a valid ordered range.
+  const parseOptional = (value?: string): number | null => {
+    if (!value || !value.trim()) return null;
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? NaN : parsed;
+  };
+  const start = parseOptional(input.visitStartIso);
+  const end = parseOptional(input.visitEndIso);
+  if (start !== null && Number.isNaN(start)) {
+    errors.visitStartIso = 'Enter a valid visit start time.';
+  }
+  if (end !== null && Number.isNaN(end)) {
+    errors.visitEndIso = 'Enter a valid visit end time.';
+  }
+  if (
+    typeof start === 'number' && !Number.isNaN(start) &&
+    typeof end === 'number' && !Number.isNaN(end) &&
+    start > end
+  ) {
+    errors.visitEndIso = 'Visit end time must be after the start time.';
+  }
+
+  for (const key of ['partsUsed', 'pendingActions'] as const) {
+    const values = input[key];
+    if (values && (values.length > 20 || values.some((item) => !item.trim()))) {
+      errors[key] = `Provide at most 20 non-empty entries.`;
+    }
+  }
+
   if (input.workPerformed.trim().length < 5) {
     errors.workPerformed = 'Describe the work performed (at least 5 characters).';
   }

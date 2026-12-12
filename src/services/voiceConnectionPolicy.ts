@@ -37,18 +37,17 @@ export interface AudioTransmissionState {
   socketOpen: boolean;
   geminiReady: boolean;
   muted: boolean;
-  pendingConfirmation: boolean;
 }
 
-/** Audio may only leave the browser after the backend sends `status: connected`. */
+/**
+ * Audio may only leave the browser after the backend sends `status: connected`.
+ *
+ * A pending report preview does NOT suspend microphone streaming: the
+ * technician must be able to correct the report by voice while it is open.
+ * Mutations remain guarded server-side until the preview is resolved.
+ */
 export function shouldTransmitAudio(state: AudioTransmissionState): boolean {
-  return (
-    state.socketIsActive &&
-    state.socketOpen &&
-    state.geminiReady &&
-    !state.muted &&
-    !state.pendingConfirmation
-  );
+  return state.socketIsActive && state.socketOpen && state.geminiReady && !state.muted;
 }
 
 /** A start request is a duplicate while a socket is opening or already open. */

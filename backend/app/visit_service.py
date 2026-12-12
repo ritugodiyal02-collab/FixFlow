@@ -412,8 +412,23 @@ def submit_visit_report(
     job_id: str,
     report: CreateVisitReportRequest,
     channel: str = "TECHNICIAN_UI",
+    confirmation_key: str | None = None,
 ) -> dict:
     errors = validate_visit_report_input(report)
+
+    # A confirmation is single-use. Replaying the same confirmation must not
+    # create a second visit report.
+    if confirmation_key:
+        already_saved = db.scalar(
+            select(VisitReport.id).where(
+                VisitReport.confirmation_key == confirmation_key
+            )
+        )
+        if already_saved:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Visit {already_saved} was already saved from this confirmation.",
+            )
 
     if errors:
         raise HTTPException(
@@ -447,6 +462,13 @@ def submit_visit_report(
             technician_id=report.technician_id,
             technician_name=report.technician_name,
             visit_date_time_iso=report.visit_date_time_iso,
+            customer_complaint=(report.customer_complaint or "").strip() or None,
+            visit_start_iso=report.visit_start_iso,
+            visit_end_iso=report.visit_end_iso,
+            parts_used=list(report.parts_used or []),
+            pending_actions=list(report.pending_actions or []),
+            submitted_at_iso=timestamp,
+            confirmation_key=confirmation_key,
             outcome=report.outcome,
             work_performed=report.work_performed.strip(),
             observations=report.observations.strip(),
@@ -601,6 +623,12 @@ def submit_visit_report(
                 "technicianId": report.technician_id,
                 "technicianName": report.technician_name,
                 "visitDateTimeIso": report.visit_date_time_iso,
+                "customerComplaint": visit.customer_complaint,
+                "visitStartIso": visit.visit_start_iso,
+                "visitEndIso": visit.visit_end_iso,
+                "partsUsed": visit.parts_used,
+                "pendingActions": visit.pending_actions,
+                "submittedAtIso": visit.submitted_at_iso,
                 "outcome": report.outcome,
                 "workPerformed": report.work_performed,
                 "observations": report.observations,

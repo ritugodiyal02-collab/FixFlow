@@ -18,6 +18,14 @@ class CreateVisitReportRequest(BaseModel):
     diagnosis: str
     outcome: str
 
+    # Optional structured detail extracted from the conversation. The system
+    # submission timestamp is deliberately absent: it is always server-set.
+    customer_complaint: str | None = None
+    visit_start_iso: str | None = None
+    visit_end_iso: str | None = None
+    parts_used: list[str] | None = None
+    pending_actions: list[str] | None = None
+
     incomplete_reason: str | None = None
     required_part_sku: str | None = None
     required_part_name: str | None = None

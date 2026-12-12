@@ -103,6 +103,14 @@ export interface VisitReport {
   technicianId: string;
   technicianName: string;
   visitDateTimeIso: string;
+  /** Technician-editable visit window. */
+  visitStartIso?: string;
+  visitEndIso?: string;
+  customerComplaint?: string;
+  partsUsed?: string[];
+  pendingActions?: string[];
+  /** Server-generated and immutable; never accepted from the client. */
+  submittedAtIso?: string;
   outcome: VisitOutcome;
   workPerformed: string;
   observations: string;
@@ -120,6 +128,11 @@ export interface CreateVisitReportInput {
   technicianId: string;
   technicianName: string;
   visitDateTimeIso: string;
+  visitStartIso?: string;
+  visitEndIso?: string;
+  customerComplaint?: string;
+  partsUsed?: string[];
+  pendingActions?: string[];
   workPerformed: string;
   observations: string;
   diagnosis: string;
@@ -134,6 +147,10 @@ export interface CreateVisitReportInput {
 export type VisitReportFieldErrors = Partial<
   Record<
     | 'visitDateTimeIso'
+    | 'visitStartIso'
+    | 'visitEndIso'
+    | 'partsUsed'
+    | 'pendingActions'
     | 'workPerformed'
     | 'observations'
     | 'diagnosis'

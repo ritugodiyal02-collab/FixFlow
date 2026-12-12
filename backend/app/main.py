@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from google.auth.transport.requests import Request
 from sqlalchemy.orm import Session
 
-from app.database import Base, engine, get_db
+from app.database import get_db
+from app.migrations import migrate_database
 from app.read_service import (
     get_dashboard_summary,
     get_inventory_parts,
@@ -35,7 +36,7 @@ from app.voice import (
 )
 
 
-Base.metadata.create_all(bind=engine)
+migrate_database()
 
 
 logger = logging.getLogger("uvicorn.error")

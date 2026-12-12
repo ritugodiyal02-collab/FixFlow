@@ -1,6 +1,8 @@
 
 import unittest
 
+from pydantic import ValidationError
+
 from app.schemas import CreateVisitReportRequest
 from app.validation import validate_visit_report_input
 
@@ -52,6 +54,23 @@ class VisitValidationTests(unittest.TestCase):
         report = self.make_report(diagnosis="Bad")
         errors = validate_visit_report_input(report)
         self.assertIn("diagnosis", errors)
+
+    def test_editable_timestamps_are_validated(self):
+        report = self.make_report(
+            visitStartIso="2026-12-06T10:00:00Z",
+            visitEndIso="2026-12-06T10:45:00Z",
+        )
+        self.assertEqual(validate_visit_report_input(report), {})
+
+        invalid = self.make_report(
+            visitStartIso="2026-12-06T11:00:00Z",
+            visitEndIso="2026-12-06T10:45:00Z",
+        )
+        self.assertIn("visitEndIso", validate_visit_report_input(invalid))
+
+    def test_system_submission_timestamp_cannot_be_supplied(self):
+        with self.assertRaises(ValidationError):
+            self.make_report(submittedAtIso="2026-12-06T10:00:00Z")
 
 
 if __name__ == "__main__":

@@ -160,12 +160,14 @@ class RevisitTests(unittest.TestCase):
         self.assertEqual(
             result["eligibility"]["code"], "PENDING_APPROVAL_BLOCKED"
         )
+        
+        slot_id = result["slots"][0]["id"]
         with self.assertRaises(HTTPException) as context:
             schedule_revisit(
                 self.db,
                 "JOB-AC-2041",
                 ScheduleRevisitRequest(
-                    slot_id="SLOT-2026-12-07-AM1",
+                    slot_id=slot_id,
                     technician_id="tech-01",
                     technician_name="Rohan Verma",
                 ),
@@ -191,11 +193,12 @@ class RevisitTests(unittest.TestCase):
             availability["eligibility"]["code"], "ELIGIBLE_PART_APPROVED"
         )
 
+        slot = next(s for s in availability["slots"] if s["available"])
         revisit = schedule_revisit(
             self.db,
             "JOB-AC-2041",
             ScheduleRevisitRequest(
-                slot_id="SLOT-2026-12-07-AM1",
+                slot_id=slot["id"],
                 technician_id="tech-01",
                 technician_name="Rohan Verma",
                 notes="Collect approved compressor from depot.",
@@ -203,7 +206,7 @@ class RevisitTests(unittest.TestCase):
         )
 
         self.assertEqual(revisit["status"], "CONFIRMED")
-        self.assertEqual(revisit["slotId"], "SLOT-2026-12-07-AM1")
+        self.assertEqual(revisit["slotId"], slot["id"])
         self.assertEqual(revisit["linkedPurchaseRequestId"], "PR-1")
         self.assertTrue(revisit["customerConfirmed"])
 
@@ -222,7 +225,7 @@ class RevisitTests(unittest.TestCase):
         self.assertEqual(detail["revisit"]["id"], revisit["id"])
         self.assertEqual(
             detail["job"]["confirmedRevisitWindow"],
-            "Mon, 7 Dec · 10:00 AM – 12:00 PM",
+            slot["windowLabel"],
         )
         summary = get_dashboard_summary(self.db)
         self.assertEqual(summary["revisitsScheduledCount"], 1)
@@ -230,12 +233,15 @@ class RevisitTests(unittest.TestCase):
     def test_schedule_rejects_unassigned_technician_and_duplicate(self):
         self.add_visit_and_request("APPROVED")
 
+        availability = get_revisit_availability(self.db, "JOB-AC-2041")
+        slot_id = next(s["id"] for s in availability["slots"] if s["available"])
+
         with self.assertRaises(HTTPException) as context:
             schedule_revisit(
                 self.db,
                 "JOB-AC-2041",
                 ScheduleRevisitRequest(
-                    slot_id="SLOT-2026-12-07-AM1",
+                    slot_id=slot_id,
                     technician_id="tech-02",
                     technician_name="Other Technician",
                 ),
@@ -246,17 +252,24 @@ class RevisitTests(unittest.TestCase):
             self.db,
             "JOB-AC-2041",
             ScheduleRevisitRequest(
-                slot_id="SLOT-2026-12-07-AM1",
+                slot_id=slot_id,
                 technician_id="tech-01",
                 technician_name="Rohan Verma",
             ),
         )
+        
+        # Find another available slot for the duplicate test
+        next_slot_id = next(
+            s["id"] for s in availability["slots"] 
+            if s["available"] and s["id"] != slot_id
+        )
+        
         with self.assertRaises(HTTPException) as context:
             schedule_revisit(
                 self.db,
                 "JOB-AC-2041",
                 ScheduleRevisitRequest(
-                    slot_id="SLOT-2026-12-07-PM2",
+                    slot_id=next_slot_id,
                     technician_id="tech-01",
                     technician_name="Rohan Verma",
                 ),
