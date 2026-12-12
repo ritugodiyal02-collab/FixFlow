@@ -1,5 +1,6 @@
 import { CalendarCheck2, CalendarClock } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { appConfig } from '@/src/config/env';
 import { Button } from '@/src/components/ui/Button';
 import { FeedbackBanner } from '@/src/components/ui/StateBlocks';
 import { StatusText } from '@/src/components/ui/StatusText';
@@ -274,8 +275,9 @@ export function RevisitSchedulingCard({
               </Button>
 
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Synthetic availability & demo confirmation only. Updates shared in-memory mock state
-                and audit trail; no real calendar sync, SMS, WhatsApp, or email is sent.
+                {appConfig.dataSourceMode === 'backend' 
+                  ? 'Synthetic availability & demo confirmation only. Revisit is persisted to the backend; no real SMS, WhatsApp, or email is sent.'
+                  : 'Synthetic availability & demo confirmation only. Updates shared in-memory mock state and audit trail; no real calendar sync, SMS, WhatsApp, or email is sent.'}
               </p>
             </>
           )}

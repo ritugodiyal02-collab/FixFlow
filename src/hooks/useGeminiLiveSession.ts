@@ -469,7 +469,7 @@ export function useGeminiLiveSession({
           readyRef.current = true;
           emitStartupLog('gemini_ready_event_received');
           setConnectionState('connected');
-          setStatusMessage('Voice session active · Hindi & English active');
+          setStatusMessage('Voice session active · Multi-language support');
           pushActivity(
             'voice_session',
             'Gemini Live connected',

@@ -26,7 +26,7 @@ const STATUS_META: Record<
   },
   completed: {
     label: 'Done',
-    textClass: 'text-emerald-800',
+    textClass: 'text-white',
     nodeClass: 'text-white bg-primary-emerald border-primary-emerald shadow-emerald-100 shadow-md',
   },
   failed: {

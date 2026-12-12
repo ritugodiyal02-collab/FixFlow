@@ -297,7 +297,7 @@ export function TechnicianJobDetailPage() {
 
             {/* Row 2: Job Title + Reported Issue */}
             <div className="min-w-0 relative z-10">
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-tight uppercase">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 leading-tight uppercase">
                 {detail.job.title}
               </h1>
               <div className="mt-2 flex items-start gap-2 bg-panel-bg p-3 rounded-xl border border-slate-100">

@@ -23,7 +23,7 @@ const ROLE_OPTIONS: readonly RoleOptionCard[] = [
     summary: 'Mobile-first job queue, appliance details, and voice-session reporting.',
     capabilities: [
       'View assigned service jobs',
-      'Hindi/English voice reporting',
+      'Multi-language voice reporting',
       'Stock & revisit scheduling',
     ],
     icon: Wrench,

@@ -596,7 +596,7 @@ def live_config(
         output_audio_transcription=types.AudioTranscriptionConfig(),
         system_instruction=(
             "You are FixFlow's intent-driven field-service voice assistant. Respond naturally "
-            "in Hindi or English, following the technician's language. "
+            "in the technician's preferred language (Hindi, English, or regional languages). "
             f"You were launched from the Job Details page for active job {job_id}. "
             f"Authoritative persisted job context: {json.dumps({key: job.get(key) for key in ('id', 'title', 'status', 'reportedIssue', 'appliance')}, ensure_ascii=True)}. "
             f"Compatible inventory parts for this appliance (authoritative): {parts_catalog_json}. "

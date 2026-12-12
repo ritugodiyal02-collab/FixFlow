@@ -1,5 +1,6 @@
 import { ArrowLeft, CheckCircle2, ClipboardList } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { appConfig } from '@/src/config/env';
 import { Button } from '@/src/components/ui/Button';
 import { Drawer } from '@/src/components/ui/Drawer';
 import { FeedbackBanner } from '@/src/components/ui/StateBlocks';
@@ -617,11 +618,13 @@ export function VisitReportDrawer({
             )}
           </dl>
 
-          <FeedbackBanner
-            tone="info"
-            title="Mock service submission only"
-            description="Confirming updates the shared in-memory mock dataset for technician and manager views. It does not persist to Firestore or the Python FastAPI backend yet."
-          />
+          {appConfig.dataSourceMode !== 'backend' && (
+            <FeedbackBanner
+              tone="info"
+              title="Mock service submission only"
+              description="Confirming updates the shared in-memory mock dataset for technician and manager views. It does not persist to Firestore or the Python FastAPI backend yet."
+            />
+          )}
 
           <div className="flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-4 sm:flex-row sm:justify-between">
             <Button

@@ -69,10 +69,11 @@ export function TechnicianJobsPage() {
   }, [jobs]);
 
   const filteredJobs = useMemo(() => {
-    const list = jobs ?? [];
+    const list = [...(jobs ?? [])];
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
-    return list.filter((job) => {
+    // 1. Filter
+    const filtered = list.filter((job) => {
       if (!matchesFilter(job, filter)) {
         return false;
       }
@@ -85,6 +86,13 @@ export function TechnicianJobsPage() {
         job.customer.locality.toLowerCase().includes(normalizedQuery) ||
         job.appliance.brand.toLowerCase().includes(normalizedQuery)
       );
+    });
+
+    // 2. Sort: ASSIGNED jobs first, then by update time
+    return filtered.sort((a, b) => {
+      if (a.status === 'ASSIGNED' && b.status !== 'ASSIGNED') return -1;
+      if (a.status !== 'ASSIGNED' && b.status === 'ASSIGNED') return 1;
+      return new Date(b.updatedAtIso).getTime() - new Date(a.updatedAtIso).getTime();
     });
   }, [jobs, filter, searchQuery]);
 
@@ -200,7 +208,7 @@ export function TechnicianJobsPage() {
                   <span className="text-emerald-600 font-black">{formatPriority(job.priority)} priority</span>
                 </div>
 
-                <h2 className="text-base font-black text-slate-900 group-hover:text-primary-emerald transition-colors leading-tight">
+                <h2 className="text-base font-bold text-slate-900 group-hover:text-primary-emerald transition-colors leading-tight">
                   {job.title}
                 </h2>
 

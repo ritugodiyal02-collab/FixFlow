@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { appConfig } from '@/src/config/env';
 import { useAuth } from '@/src/auth/AuthContext';
 import { Button } from '@/src/components/ui/Button';
 import { Drawer } from '@/src/components/ui/Drawer';
@@ -324,11 +325,13 @@ export function PurchaseRequestDrawer({
                     </Button>
                   </div>
 
-                  <FeedbackBanner
-                    tone="info"
-                    title="Mock approval workflow (pending backend integration)"
-                    description="Approving or rejecting updates the shared in-memory prototype store and audit trail only. It does not execute an actual supplier purchase order, payment, or Firestore write."
-                  />
+                  {appConfig.dataSourceMode !== 'backend' && (
+                    <FeedbackBanner
+                      tone="info"
+                      title="Mock approval workflow (pending backend integration)"
+                      description="Approving or rejecting updates the shared in-memory prototype store and audit trail only. It does not execute an actual supplier purchase order, payment, or Firestore write."
+                    />
+                  )}
                 </>
               )}
             </div>
