@@ -165,9 +165,11 @@ def restore_context(
     conversation_id: str,
     job_id: str,
     technician_id: str,
+    max_age_minutes: int = 15,
 ) -> tuple[ConversationContext | None, dict | None]:
     """Load a context by conversation ID, falling back to the latest for job/tech.
 
+    If falling back, only restores if the interaction was within max_age_minutes.
     Any stored pending confirmation is returned for review only and removed
     from the active context so it cannot be replayed by the new session.
     """
@@ -187,6 +189,12 @@ def restore_context(
             )
             .order_by(ConversationContext.last_interaction_at.desc())
         )
+        # If the context is too old, don't restore it as "active" context
+        if context is not None:
+            age = _now() - context.last_interaction_at.replace(tzinfo=timezone.utc)
+            if age.total_seconds() > (max_age_minutes * 60):
+                return None, None
+
     if context is None:
         return None, None
 

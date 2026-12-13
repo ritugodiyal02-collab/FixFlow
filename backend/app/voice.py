@@ -537,6 +537,17 @@ def live_config(
                     "required": ["field", "value"],
                 },
             ),
+            types.FunctionDeclaration(
+                name="reset_conversation_state",
+                description=(
+                    "Clear the current session's conversation history and workflow state. "
+                    "Use this when the technician explicitly asks to 'start over', 'reset', "
+                    "or 'begin from the start'. This will wipe the earlier dialogue turns "
+                    "and diagnostic answers stored in this session, but it will NOT delete "
+                    "persisted job records or visit reports."
+                ),
+                parameters={"type": "OBJECT", "properties": {}},
+            ),
         ]
     )
     return types.LiveConnectConfig(
@@ -577,7 +588,8 @@ def live_config(
             "- Mixed-Language Handling: Technicians often code-switch. Understand natural phrasing like 'AC chalu chhe pan cooling nathi' (Gujarati) or 'AC चालू आहे पण cooling होत नाहीये' (Marathi).\n"
             "- Technical Terms: Technical appliance terms (compressor, capacitor, PCB, refrigerant, voltage) should stay in English when appropriate or when used by the technician.\n"
             "- Natural Communication: Use simple, natural, locally understandable terminology. Avoid overly formal or awkwardly translated phrases.\n"
-            "- Language Switching: If the technician switches languages mid-session, adapt naturally to the new language.\n\n"
+            "- Language Switching: If the technician switches languages mid-session, adapt naturally to the new language.\n"
+            "- Resetting: If the technician asks to 'start over', 'reset', or 'start from the beginning', use reset_conversation_state to clear the session memory and begin Phase A again.\n\n"
             "## Interaction Guidelines\n"
             "- Summarize BEFORE tool calls. Confirm successful recording AFTER tool returns 'saved': true.\n"
             "- If a tool is staged for confirmation, direct the technician to their screen.\n"
@@ -1057,6 +1069,7 @@ async def _handle_function_call(
     call: Any,
     pending: dict[str, Any] | None,
     workflow: dict[str, Any] | None = None,
+    conversation_id: str | None = None,
 ) -> dict[str, Any] | None:
     workflow = workflow if workflow is not None else new_workflow_state()
     name = call.name
@@ -1074,6 +1087,35 @@ async def _handle_function_call(
     requested_job_id = str(arguments.get("job_id") or connection_job_id)
     if requested_job_id != connection_job_id:
         return {"error": "Requested job does not match the active voice session."}
+
+    if name == "reset_conversation_state":
+        try:
+            workflow.clear()
+            workflow.update(new_workflow_state())
+            if conversation_id:
+                persist_conversation_safely(
+                    db,
+                    conversation_id,
+                    connection_job_id,
+                    time.perf_counter(),
+                    lambda: save_context(
+                        db,
+                        conversation_id,
+                        connection_job_id,
+                        DEMO_TECHNICIAN["id"],
+                        summary="Conversation reset by technician.",
+                        messages=[],
+                        workflow_state=workflow,
+                        pending_confirmation=None,
+                    )
+                )
+            return {
+                "success": True,
+                "message": "Conversation history and diagnostic state have been reset. Starting fresh.",
+                "workflowState": workflow
+            }
+        except Exception as error:
+            return _tool_error(error)
 
     if name == "get_job":
         try:
@@ -1555,7 +1597,7 @@ async def _stream_live_responses(
                     )
                     for call in response.tool_call.function_calls or []:
                         result = await _handle_function_call(
-                            websocket, session, db, job_id, call, pending[0], workflow
+                            websocket, session, db, job_id, call, pending[0], workflow, conversation_id
                         )
                         if conversation_id:
                             persist_conversation_safely(

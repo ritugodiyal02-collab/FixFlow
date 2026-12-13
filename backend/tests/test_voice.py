@@ -666,7 +666,7 @@ class VoiceTests(unittest.TestCase):
             args={}
         )
         avail_result = asyncio.run(
-            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", avail_call, None)
+            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", avail_call, None, conversation_id="test-conv")
         )
         self.assertTrue(avail_result["eligibility"]["eligible"])
         
@@ -682,7 +682,7 @@ class VoiceTests(unittest.TestCase):
             args={"slot_id": slot_id, "notes": "Voice scheduled"}
         )
         staged = asyncio.run(
-            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", sched_call, None)
+            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", sched_call, None, conversation_id="test-conv")
         )
         self.assertEqual(staged["kind"], "revisit")
         self.assertEqual(staged["slot_id"], slot_id)
@@ -721,7 +721,7 @@ class VoiceTests(unittest.TestCase):
         
         # 2. Call tool
         result = asyncio.run(
-            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", call, None)
+            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", call, None, conversation_id="test-conv")
         )
         
         # 3. Verify specific error returned to Gemini
@@ -768,6 +768,28 @@ class VoiceTests(unittest.TestCase):
         mixed_text = "I suspect parts ki kami hai" # Mixed
         intent_mixed = detect_voice_intent(mixed_text)
         self.assertTrue(intent_mixed["diagnosis"])
+
+    def test_reset_conversation_state_tool(self):
+        websocket = FakeWebSocket()
+        session = FakeSession()
+        workflow = {"some": "state", "diagnosis_plan_shown": True}
+        
+        call = SimpleNamespace(
+            name="reset_conversation_state",
+            id="reset-1",
+            args={}
+        )
+        
+        result = asyncio.run(
+            _handle_function_call(
+                websocket, session, self.db, "JOB-VOICE-1", call, None, 
+                workflow=workflow, conversation_id="test-conv"
+            )
+        )
+        
+        self.assertTrue(result["success"])
+        self.assertFalse(workflow.get("diagnosis_plan_shown"))
+        self.assertEqual(workflow["stage"], "DIAGNOSIS_IN_PROGRESS")
 
     def test_intent_detection_regional_languages(self):
         # Gujarati: Work done
