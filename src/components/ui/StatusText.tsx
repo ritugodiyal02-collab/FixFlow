@@ -9,8 +9,10 @@ import {
 import type {
   JobStatus,
   PurchaseRequestStatus,
+  ServiceJob,
   SlaSeverity,
   StockAvailability,
+  VisitOutcome,
 } from '@/src/types/domain';
 import {
   formatJobStatus,
@@ -71,8 +73,8 @@ export function StatusText({
   );
 }
 
-export function getJobStatusTone(job: ServiceJob): StatusTone {
-  switch (job.status) {
+export function getJobStatusTone(status: JobStatus, hasApprovedParts = false): StatusTone {
+  switch (status) {
     case 'COMPLETED':
       return 'success';
     case 'REVISIT_SCHEDULED':
@@ -81,7 +83,7 @@ export function getJobStatusTone(job: ServiceJob): StatusTone {
     case 'AWAITING_APPROVAL':
       return 'warning';
     case 'INCOMPLETE_PART_REQUIRED':
-      return job.hasApprovedParts ? 'success' : 'warning';
+      return hasApprovedParts ? 'success' : 'warning';
     case 'ASSIGNED':
       return 'neutral';
     default:
@@ -89,12 +91,28 @@ export function getJobStatusTone(job: ServiceJob): StatusTone {
   }
 }
 
-export function JobStatusText({ job, className = '' }: { job: ServiceJob; className?: string }) {
-  let label = formatJobStatus(job.status);
-  if (job.status === 'INCOMPLETE_PART_REQUIRED' && job.hasApprovedParts) {
+export function JobStatusText({
+  status,
+  job,
+  className = '',
+}: {
+  status?: JobStatus;
+  job?: ServiceJob;
+  className?: string;
+}) {
+  const finalStatus = job?.status || status;
+  if (!finalStatus) return null;
+
+  const hasApprovedParts = job?.hasApprovedParts || false;
+  let label = formatJobStatus(finalStatus);
+
+  if (finalStatus === 'INCOMPLETE_PART_REQUIRED' && hasApprovedParts) {
     label = 'Parts ready · Revisit needed';
   }
-  return <StatusText label={label} tone={getJobStatusTone(job)} className={className} />;
+
+  return (
+    <StatusText label={label} tone={getJobStatusTone(finalStatus, hasApprovedParts)} className={className} />
+  );
 }
 
 export function PurchaseStatusText({ status }: { status: PurchaseRequestStatus }) {
