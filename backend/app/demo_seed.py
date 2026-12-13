@@ -132,6 +132,7 @@ def seed_demo_data():
                 sla_deadline_iso=(datetime.now(timezone.utc) + timedelta(hours=24)).isoformat(),
                 updated_at_iso=now_iso()
             ))
+            db.commit()
 
         # Status Distribution
         # 6 ASSIGNED, 5 IN_PROGRESS, 5 INCOMPLETE_PART_REQUIRED, 4 AWAITING_APPROVAL, 4 APPROVED (Pending Revisit), 2 REVISIT_SCHEDULED, 4 COMPLETED

@@ -706,3 +706,87 @@ class VoiceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "CONFIRMED")
         self.assertEqual(self.db.get(Job, "JOB-VOICE-1").status, "REVISIT_SCHEDULED")
+
+    def test_create_purchase_request_fails_if_no_visit_report(self):
+        # 1. Setup job but NO visit report
+        self.add_part()
+        websocket = FakeWebSocket()
+        session = FakeSession()
+        
+        call = SimpleNamespace(
+            name="create_purchase_request",
+            id="pr-1",
+            args={"part_sku": "PART-1", "quantity": 1}
+        )
+        
+        # 2. Call tool
+        result = asyncio.run(
+            _handle_function_call(websocket, session, self.db, "JOB-VOICE-1", call, None)
+        )
+        
+        # 3. Verify specific error returned to Gemini
+        self.assertIn("error", result)
+        self.assertIn("Record a visit report before requesting parts", result["error"])
+        self.assertEqual(result["prerequisiteMissing"], "visit_report")
+
+    def test_record_visit_staged_response(self):
+        websocket = FakeWebSocket()
+        session = FakeSession()
+        
+        from app.voice import staged_tool_response
+        from app.schemas import CreateVisitReportRequest
+        
+        # Mock result for staged visit
+        report = CreateVisitReportRequest(
+            technician_id="tech-01",
+            technician_name="Rohan Verma",
+            visit_date_time_iso="2026-12-06T10:00:00Z",
+            work_performed="Testing",
+            observations="Observed",
+            diagnosis="Diagnosis",
+            outcome="INCOMPLETE"
+        )
+        
+        result = {
+            "kind": "visit",
+            "confirmation_id": "conf-123",
+            "report": report
+        }
+        
+        response = staged_tool_response(result)
+        
+        self.assertTrue(response["staged"])
+        self.assertFalse(response["saved"])
+        self.assertEqual(response["outcome"], "INCOMPLETE")
+        self.assertIn("Wait for their explicit confirmation", response["message"])
+
+    def test_intent_detection_mixed_hindi_english(self):
+        hindi_text = "kaam ho gaya, marks as complete"
+        intent = detect_voice_intent(hindi_text)
+        self.assertTrue(intent["visit_reporting"])
+        
+        mixed_text = "I suspect parts ki kami hai" # Mixed
+        intent_mixed = detect_voice_intent(mixed_text)
+        self.assertTrue(intent_mixed["diagnosis"])
+
+    def test_intent_detection_regional_languages(self):
+        # Gujarati: Work done
+        guj_text = "kaam thai gayu"
+        intent_guj = detect_voice_intent(guj_text)
+        self.assertTrue(intent_guj["visit_reporting"])
+
+        # Tamil: Not working
+        tam_text = "velai seiyala"
+        intent_tam = detect_voice_intent(tam_text)
+        self.assertTrue(intent_tam["diagnosis"])
+
+        # Telugu: Stock check
+        tel_text = "stock unda?"
+        intent_tel = detect_voice_intent(tel_text)
+        self.assertTrue(intent_tel["inventory"])
+        self.assertTrue(intent_tel["explicit_inventory_request"])
+
+        # Kannada: Revisit
+        kan_text = "matte"
+        intent_kan = detect_voice_intent(kan_text)
+        self.assertTrue(intent_kan["revisit"])

@@ -52,13 +52,13 @@ TECHNICIANS = {
         "id": "tech-01",
         "name": "Rohan Verma",
         "zone": "Bengaluru East",
-        "languages": ["Hindi", "English"],
+        "languages": ["Hindi", "English", "Regional"],
     },
     "tech-02": {
         "id": "tech-02",
         "name": "Priya Nair (Synthetic)",
         "zone": "Bengaluru West",
-        "languages": ["English", "Hindi"],
+        "languages": ["English", "Hindi", "Regional"],
     },
 }
 
@@ -295,9 +295,9 @@ JOB_FIXTURES = [
         "Today, 10:00 AM – 12:00 PM",
     ),
     _job(
-        "TEST-JOB-02-HINDI",
-        "Hindi conversation — assigned AC compressor repair",
-        "Technician reported in Hindi that the AC is not cooling and the compressor is faulty.",
+        "TEST-JOB-02-REGIONAL",
+        "Regional language conversation — assigned AC compressor repair",
+        "Technician reported in a regional language (e.g. Gujarati) that the AC is not cooling and the compressor is faulty.",
         "ASSIGNED",
         "HIGH",
         CUSTOMERS["c02"],

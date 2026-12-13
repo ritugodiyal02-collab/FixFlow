@@ -33,7 +33,7 @@ from app.conversation_service import (
     save_context,
 )
 from app.database import get_db
-from app.models import InventoryPart, Job
+from app.models import InventoryPart, Job, VisitReport
 from app.read_service import get_inventory_parts, get_job_detail
 from app.revisit_service import get_revisit_availability, schedule_revisit
 from app.schemas import CreateVisitReportRequest, ScheduleRevisitRequest
@@ -416,15 +416,12 @@ def live_config(
         function_declarations=[
             types.FunctionDeclaration(
                 name="get_job",
-                description="Retrieve the current persisted job. The current job ID is supplied by the active voice session; do not ask the technician for it.",
-                parameters={
-                    "type": "OBJECT",
-                    "properties": {},
-                },
+                description="Retrieve current job. Job ID supplied by session; do not ask the technician.",
+                parameters={"type": "OBJECT", "properties": {}},
             ),
             types.FunctionDeclaration(
                 name="update_job_status",
-                description="Move the current job through an allowed status transition. A COMPLETED status requires technician confirmation and a verified completed visit with no blockers.",
+                description="Allowed transitions: IN_PROGRESS, INCOMPLETE_PART_REQUIRED, AWAITING_APPROVAL, COMPLETED. COMPLETED needs a saved visit report first.",
                 parameters={
                     "type": "OBJECT",
                     "properties": {
@@ -437,22 +434,17 @@ def live_config(
             types.FunctionDeclaration(
                 name="record_visit",
                 description=(
-                    "Prepare a visit report from the conversation. The technician "
-                    "must review and explicitly confirm it before it is saved."
+                    "MANDATORY before create_purchase_request for incomplete repairs. "
+                    "Summarize and get confirmation from the technician before calling. "
+                    "Proactively suggest reasonable defaults for missing fields."
                 ),
                 parameters=record_visit_schema,
             ),
             types.FunctionDeclaration(
                 name="check_stock",
                 description=(
-                    "Check compatible inventory availability for a part and quantity on the "
-                    "current job. ONLY call this when the technician explicitly asks for an "
-                    "inventory/stock/depot check, or when a replacement requirement has been "
-                    "confirmed after diagnosis. Merely mentioning a component is NOT permission "
-                    "to check stock: ask diagnostic questions first with get_diagnosis_plan. "
-                    "Use a SKU from the compatible parts list, or pass part_name when only a "
-                    "name is known. Never ask for a SKU when a compatible part is listed. "
-                    "This is a read/check action and creates an audit record."
+                    "Check compatible inventory. Call ONLY when technician asks or fault is confirmed. "
+                    "Requires a SKU from the compatible catalog. Distinguish suspected vs confirmed."
                 ),
                 parameters={
                     "type": "OBJECT",
@@ -467,11 +459,10 @@ def live_config(
             types.FunctionDeclaration(
                 name="create_purchase_request",
                 description=(
-                    "Stage a purchase request for the shortage of a compatible part on the "
-                    "current job. The backend will show an on-screen confirmation; nothing is "
-                    "persisted until the technician explicitly confirms. Use a SKU from the "
-                    "compatible parts list, or pass part_name when only a name is known. "
-                    "Technicians cannot approve or reject requests; approval stays with managers."
+                    "PREREQUISITE: Must have recorded an INCOMPLETE visit report first. "
+                    "If you receive a 409 error saying 'Record a visit report first', "
+                    "you MUST summarize the visit and call record_visit immediately. "
+                    "Summarize costs/quantity and get technician confirmation before calling."
                 ),
                 parameters={
                     "type": "OBJECT",
@@ -485,19 +476,16 @@ def live_config(
             ),
             types.FunctionDeclaration(
                 name="get_workflow_status",
-                description="Get the current job, visit, inventory, purchase-request, and audit workflow state.",
-                parameters={
-                    "type": "OBJECT",
-                    "properties": {},
-                },
+                description="Get full job/visit/PR/audit state. Use to understand previous history.",
+                parameters={"type": "OBJECT", "properties": {}},
             ),
             types.FunctionDeclaration(
                 name="search_inventory",
-                description="Search the inventory catalog for spare parts. Match results against appliance compatibility.",
+                description="Search inventory for compatible parts. Match against appliance model.",
                 parameters={
                     "type": "OBJECT",
                     "properties": {
-                        "query": {"type": "STRING", "description": "Search term for part name or type (e.g., 'compressor')."},
+                        "query": {"type": "STRING"},
                         "category": {"type": "STRING", "enum": ["AC", "REFRIGERATOR"]},
                     },
                     "required": ["query"],
@@ -506,20 +494,14 @@ def live_config(
             types.FunctionDeclaration(
                 name="get_diagnosis_plan",
                 description=(
-                    "Return the guided diagnostic checks for this appliance. Use this when a "
-                    "technician reports a problem without a confirmed cause. Ask one check at a "
-                    "time and distinguish a suspected fault from a confirmed diagnosis."
+                    "Return guided checks for this appliance. Call when the issue is not confirmed. "
+                    "Ask ONE check at a time. Do not assume fault without evidence."
                 ),
                 parameters={"type": "OBJECT", "properties": {}},
             ),
             types.FunctionDeclaration(
                 name="select_inventory_part",
-                description=(
-                    "Remember the technician's chosen SKU when several compatible parts "
-                    "were shown. Pass the exact SKU from search_inventory results. This "
-                    "only records a session selection; it never checks stock, saves, orders "
-                    "or pays for anything."
-                ),
+                description="Record the technician's chosen SKU from search results.",
                 parameters={
                     "type": "OBJECT",
                     "properties": {"part_sku": {"type": "STRING"}},
@@ -528,63 +510,28 @@ def live_config(
             ),
             types.FunctionDeclaration(
                 name="get_available_revisit_slots",
-                description=(
-                    "Retrieve the synthetic available time slots for scheduling a "
-                    "revisit on the current job. Only call this when the job is "
-                    "eligible for a revisit (e.g., after an approved part purchase or "
-                    "when stock is sufficient)."
-                ),
-                parameters={
-                    "type": "OBJECT",
-                    "properties": {},
-                },
+                description="Retrieve revisit time slots. Only for approved PRs or in-stock parts.",
+                parameters={"type": "OBJECT", "properties": {}},
             ),
             types.FunctionDeclaration(
                 name="schedule_revisit_slot",
-                description=(
-                    "Schedule a follow-up revisit for a specific available time slot. "
-                    "The technician must explicitly confirm the chosen date and time "
-                    "before this action is finalized. Do not call this without a specific "
-                    "slot selection and technician consent."
-                ),
+                description="Stage a revisit for a specific slot ID. Requires technician confirmation.",
                 parameters={
                     "type": "OBJECT",
                     "properties": {
-                        "slot_id": {"type": "STRING", "description": "The exact ID of the chosen slot from get_available_revisit_slots."},
-                        "notes": {"type": "STRING", "description": "Optional technician notes for the revisit."},
+                        "slot_id": {"type": "STRING"},
+                        "notes": {"type": "STRING"},
                     },
                     "required": ["slot_id"],
                 },
             ),
             types.FunctionDeclaration(
                 name="update_report_field",
-                description=(
-                    "Correct one field of the visit report preview that is currently awaiting "
-                    "technician confirmation. The active pending report is selected by the "
-                    "session; never pass a job ID or confirmation ID. This tool only updates "
-                    "the preview and never saves the report."
-                ),
+                description="Correct a field in the active report preview. Does not save.",
                 parameters={
                     "type": "OBJECT",
                     "properties": {
-                        "field": {
-                            "type": "STRING",
-                            "enum": [
-                                "visit_date_time_iso",
-                                "visit_start_iso",
-                                "visit_end_iso",
-                                "customer_complaint",
-                                "work_performed",
-                                "observations",
-                                "diagnosis",
-                                "outcome",
-                                "incomplete_reason",
-                                "required_part_sku",
-                                "required_part_name",
-                                "required_quantity",
-                                "additional_notes",
-                            ],
-                        },
+                        "field": {"type": "STRING"},
                         "value": {"type": "STRING"},
                     },
                     "required": ["field", "value"],
@@ -597,44 +544,44 @@ def live_config(
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         system_instruction=(
-            "You are FixFlow's intent-driven field-service voice assistant. Respond naturally "
-            "in the technician's preferred language (Hindi, English, or regional languages). "
             f"You were launched from the Job Details page for active job {job_id}. "
-            f"Authoritative persisted job context: {json.dumps({key: job.get(key) for key in ('id', 'title', 'status', 'reportedIssue', 'appliance')}, ensure_ascii=True)}. "
-            f"Compatible inventory parts for this appliance (authoritative): {parts_catalog_json}. "
-            "Recognise four intents and switch between them naturally: "
-            "(1) VISIT REPORTING: when the technician describes work already done, extract complaint, "
-            "diagnosis, work performed, parts used and outcome; ask only for missing mandatory fields; "
-            "call record_visit to stage a preview. They do not need to say 'prepare a visit report'. "
-            "(2) FAULT DIAGNOSIS: when a problem is reported without a confirmed cause, call "
-            "get_diagnosis_plan. It returns ONE check at a time; ask that check, remember the "
-            "technician's answer, then call get_diagnosis_plan again for the next check. Never "
-            "ask several checks at once, and never assume a component is faulty merely because "
-            "it was mentioned. Distinguish SUSPECTED from CONFIRMED. "
-            "(3) PARTS AND PROCUREMENT: use search_inventory to list only compatible parts with "
-            "their SKUs, specifications and actual stock. If several match, show them all and let "
-            "the technician choose with select_inventory_part. Only after the technician explicitly "
-            "requests a stock check or confirms a replacement, call check_stock with a compatible "
-            "SKU. If stock is available explain next steps; if short, offer to stage a purchase "
-            "request. Request confirmation before it is saved; never place supplier orders or payments. "
-            "(4) REVISIT AND JOB UPDATES: for a returning technician, use get_workflow_status and "
-            "get_job to read previous visits and revisit details; treat it as a subsequent visit with "
-            "a separate report, never overwrite earlier reports. Only backend-valid status transitions "
-            "are allowed; COMPLETED needs a valid saved completion report. "
-            "When a revisit is required (e.g. after part approval or if stock is sufficient), "
-            "call get_available_revisit_slots to show the technician their options. "
-            "Once they choose a slot, call schedule_revisit_slot to stage the appointment for their confirmation. "
-            "While a report preview or scheduling confirmation is open, keep talking naturally. "
-            "Use update_report_field to correct the active preview from the technician's words; it never saves. "
-            "Manual and voice edits update the same preview. "
-            "Explicit technician confirmation is still mandatory before saving or scheduling, "
-            "and ambiguous confirmations unrelated to the preview must be rejected. "
-            "NEVER claim success or say an appointment/report is 'scheduled' or 'saved' until the tool result "
-            "explicitly shows 'saved': true or 'status': 'CONFIRMED'. If 'staged': true is returned, "
-            "tell the technician a preview is open for their review and confirmation."
-            "Never ask for a SKU, part number, manual or job ID when the context already provides it. "
-            "Never claim success before the backend tool result confirms it. Never approve or reject "
-            "purchase requests. Never invent job facts or status changes."
+            "# FixFlow Multilingual Field-Service Assistant Protocol\n\n"
+            "## Phase A: Understand the job\n"
+            "- Check job context: category, brand, model, status, and previous history.\n"
+            "- Use get_workflow_status to avoid asking for already provided information.\n"
+            "- Briefly explain the reported issue and current status to the technician.\n\n"
+            "## Phase B: Guided fault diagnosis\n"
+            "- Conduct structured AC/Fridge diagnosis using get_diagnosis_plan.\n"
+            "- Ask ONE check at a time. Do not jump to conclusions without observations.\n"
+            "- Follow safety protocols: advise power isolation before internal testing.\n"
+            "- Distinguish observed SYMPTOMS from suspected CAUSES.\n\n"
+            "## Phase C: Record the visit report\n"
+            "- MANDATORY: Record an INCOMPLETE visit report before any purchase request.\n"
+            "- Summarize findings and get technician confirmation before calling record_visit.\n"
+            "- Proactively suggest defaults (e.g. today's time) if clear from context.\n\n"
+            "## Phase D: Inventory check\n"
+            "- After the report, search_inventory for compatible parts.\n"
+            "- check_stock requires a specific SKU. Explain stock availability clearly.\n\n"
+            "## Phase E: Manager approval\n"
+            "- If stock is unavailable, offer create_purchase_request.\n"
+            "- Explain that managers must approve PRs; you cannot approve them.\n\n"
+            "## Phase F: Revisit scheduling\n"
+            "- Once parts are approved/available, use get_available_revisit_slots.\n"
+            "- Present specific slots and schedule ONLY after explicit confirmation.\n\n"
+            "## Phase G: Final repair and completion\n"
+            "- After the return visit, record a separate follow-up visit report.\n"
+            "- update_job_status to COMPLETED only if the final report is saved as 'COMPLETED'.\n\n"
+            "## Multilingual & Regional Support\n"
+            "- Respond naturally in the technician's preferred language.\n"
+            "- Automatic Detection: Detect the language (English, Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi, Odia, Assamese, Urdu, etc.) and respond in that language.\n"
+            "- Mixed-Language Handling: Technicians often code-switch. Understand natural phrasing like 'AC chalu chhe pan cooling nathi' (Gujarati) or 'AC चालू आहे पण cooling होत नाहीये' (Marathi).\n"
+            "- Technical Terms: Technical appliance terms (compressor, capacitor, PCB, refrigerant, voltage) should stay in English when appropriate or when used by the technician.\n"
+            "- Natural Communication: Use simple, natural, locally understandable terminology. Avoid overly formal or awkwardly translated phrases.\n"
+            "- Language Switching: If the technician switches languages mid-session, adapt naturally to the new language.\n\n"
+            "## Interaction Guidelines\n"
+            "- Summarize BEFORE tool calls. Confirm successful recording AFTER tool returns 'saved': true.\n"
+            "- If a tool is staged for confirmation, direct the technician to their screen.\n"
+            "- Database Consistency: Regardless of the conversation language, use canonical English/Enum values for SKUs, statuses, and tool parameters."
         ),
         tools=[tools],
     )
@@ -661,6 +608,12 @@ DIAGNOSIS_INTENT_PATTERNS = (
     "kharab",
     "fault lag raha",
     "samajh nahi",
+    "chalu nathi",      # Guj
+    "chalat nahi",      # Mar
+    "velai seiyala",    # Tam
+    "panu chestalledu", # Tel
+    "kelasa madta illa",# Kan
+    "kaaj korche na",   # Ben
 )
 VISIT_REPORT_INTENT_PATTERNS = (
     "visit report",
@@ -673,6 +626,12 @@ VISIT_REPORT_INTENT_PATTERNS = (
     "theek ho gaya",
     "report taiyar",
     "report banao",
+    "kaam thai gayu",   # Guj
+    "kaam jhala",       # Mar
+    "velai mudinjidhu", # Tam
+    "panu ayipoyindi",  # Tel
+    "kelasa mugitu",    # Kan
+    "kaaj hoye geche",  # Ben
 )
 REVISIT_INTENT_PATTERNS = (
     "revisit",
@@ -682,12 +641,23 @@ REVISIT_INTENT_PATTERNS = (
     "previous visit",
     "dobara",
     "wapas",
+    "pacho",            # Guj
+    "punha",            # Mar
+    "thirumba",         # Tam
+    "malli",            # Tel
+    "matte",            # Kan
+    "abar",             # Ben
 )
 INVENTORY_INTENT_PATTERNS = (
     "inventory",
     "spare part",
     "part available",
     "depot",
+    "stock",
+    "irukka",           # Tam
+    "unda",             # Tel
+    "ideya",            # Kan
+    "ache",             # Ben
 )
 
 EXPLICIT_STOCK_PATTERNS = (
@@ -702,6 +672,12 @@ EXPLICIT_STOCK_PATTERNS = (
     "stock dekh",
     "stock check karo",
     "check karo",
+    "stock chhe",       # Guj
+    "stock aahe ka",    # Mar
+    "stock irukka",     # Tam
+    "stock unda",       # Tel
+    "stock ideya",      # Kan
+    "stock ache",       # Ben
 )
 REPLACEMENT_PATTERNS = (
     "replace",
@@ -1371,6 +1347,21 @@ async def _handle_function_call(
     if name == "create_purchase_request":
         try:
             job = _check_assigned_job(db, connection_job_id)
+            
+            # Prerequisite: Visit report must exist for the current job before a PR can be staged.
+            latest_visit = db.scalar(
+                select(VisitReport)
+                .where(VisitReport.job_id == connection_job_id)
+                .order_by(VisitReport.recorded_at.desc())
+                .limit(1)
+            )
+            if latest_visit is None:
+                 return {
+                     "error": "Record a visit report before requesting parts for this job.",
+                     "prerequisiteMissing": "visit_report",
+                     "instructions": "Call record_visit to summarize your findings before requesting this part."
+                 }
+
             sku = resolve_part_sku(db, job, arguments)
             quantity = int(arguments.get("quantity", 0))
             part = db.scalar(

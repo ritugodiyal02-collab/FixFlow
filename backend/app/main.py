@@ -206,6 +206,7 @@ raw_origins = os.getenv("CORS_ALLOWED_ORIGINS", "")
 allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 if not allowed_origins:
     allowed_origins = [
+        "https://fixflow-7861.ai.studio",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
