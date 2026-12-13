@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
+import app.models
 from app.migrations import migrate_database
 
 

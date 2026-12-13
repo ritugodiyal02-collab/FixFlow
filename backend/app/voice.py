@@ -55,7 +55,9 @@ LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 GOOGLE_CLOUD_PROJECT = os.getenv(
     "GOOGLE_CLOUD_PROJECT", "erudite-dolphin-txjsq"
 )
-GOOGLE_CLOUD_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+GOOGLE_CLOUD_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION") or "us-central1"
+if GOOGLE_CLOUD_LOCATION == "global":
+    GOOGLE_CLOUD_LOCATION = "us-central1"
 DEMO_TECHNICIAN = {"id": "tech-01", "name": "Rohan Verma"}
 
 # Deterministic guided checks, mirroring the technician UI's diagnosis plan.

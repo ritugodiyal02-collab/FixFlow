@@ -1,4 +1,4 @@
-
+import os
 import asyncio
 import json
 import logging
@@ -10,9 +10,10 @@ import google.auth
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from google.auth.transport.requests import Request
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import get_db, engine
 from app.migrations import migrate_database
 from app.read_service import (
     get_dashboard_summary,
@@ -36,7 +37,16 @@ from app.voice import (
 )
 
 
-migrate_database()
+# In production, migrations should be run as a separate step.
+# For local dev and convenience, we can still trigger them on startup 
+# if SKIP_AUTO_MIGRATION is not set.
+if os.getenv("SKIP_AUTO_MIGRATION") != "1":
+    try:
+        migrate_database()
+    except Exception as e:
+        # We don't want to crash the whole app if DB is not ready yet in some envs,
+        # but we should log it loudly.
+        logging.getLogger("uvicorn.error").error(f"Migration failed on startup: {e}")
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -191,14 +201,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
+# CORS configuration: support both local dev and production origin
+raw_origins = os.getenv("CORS_ALLOWED_ORIGINS", "")
+allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+if not allowed_origins:
+    allowed_origins = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
         "http://127.0.0.1:3001",
-    ],
+    ]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -209,9 +225,20 @@ app.include_router(voice_router)
 @app.get("/health")
 async def health_check():
     runtime = getattr(app.state, "voice_runtime", None)
+    
+    # Check database connectivity
+    db_status = "unverified"
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+            db_status = "connected"
+    except Exception as e:
+        db_status = f"error: {str(e)}"
+        
     return {
-        "status": "healthy",
+        "status": "healthy" if "error" not in db_status else "degraded",
         "service": "fixflow-api",
+        "database": db_status,
         "voice": "ready" if isinstance(runtime, VoiceRuntime) else "unavailable",
     }
 

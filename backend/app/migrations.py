@@ -43,30 +43,44 @@ def _add_column(table: str, column: str, definition: str) -> bool:
 
 def migrate_database() -> list[str]:
     """Create missing tables and add missing columns. Returns what was added."""
+    # Ensure models are imported so metadata is populated
+    import app.models
+
     Base.metadata.create_all(bind=engine)
 
     added: list[str] = []
-    if "visit_reports" in inspect(engine).get_table_names():
+    tables = inspect(engine).get_table_names()
+    if "visit_reports" in tables:
         for column, definition in VISIT_REPORT_COLUMNS.items():
             if _add_column("visit_reports", column, definition):
                 added.append(f"visit_reports.{column}")
+
+        # Guard index creation by column existence
+        if _column_exists("visit_reports", "confirmation_key"):
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_visit_reports_confirmation_key "
+                        "ON visit_reports (confirmation_key)"
+                    )
+                )
     else:
         # A fresh database gets all columns from create_all above.
         added.append("visit_reports (created with new columns)")
-
-    # SQLAlchemy names the index ix_visit_reports_confirmation_key. Creating it
-    # explicitly keeps existing DBs aligned with fresh ones.
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_visit_reports_confirmation_key "
-                "ON visit_reports (confirmation_key)"
-            )
-        )
 
     return added
 
 
 if __name__ == "__main__":
-    changes = migrate_database()
-    print("Schema changes applied:", changes or "none (already up to date)")
+    import sys
+    import traceback
+
+    try:
+        changes = migrate_database()
+        print("MIGRATION_SUCCESS")
+        print("Schema changes applied:", changes or "none (already up to date)")
+    except Exception as e:
+        print("MIGRATION_FAILED", file=sys.stderr)
+        traceback.print_exc()
+        sys.exit(1)
+
