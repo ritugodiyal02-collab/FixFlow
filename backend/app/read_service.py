@@ -28,6 +28,12 @@ def job_to_dict(job: Job, db: Session) -> dict:
             RevisitSchedule.status == "CONFIRMED",
         ).limit(1)
     )
+    has_approved_parts = db.scalar(
+        select(func.count(PurchaseRequest.id)).where(
+            PurchaseRequest.job_id == job.id,
+            PurchaseRequest.status == "APPROVED",
+        )
+    ) > 0
 
     result = {
         "id": job.id,
@@ -42,6 +48,7 @@ def job_to_dict(job: Job, db: Session) -> dict:
         "slaDeadlineIso": job.sla_deadline_iso,
         "updatedAtIso": job.updated_at_iso,
         "pendingPurchaseRequestId": pending_request,
+        "hasApprovedParts": has_approved_parts,
         "hasOpenSlaAlert": False,
     }
     if confirmed_revisit is not None:
@@ -160,6 +167,8 @@ def purchase_request_to_dict(
         "status": purchase.status,
         "requestedAtIso": purchase.requested_at.isoformat(),
         "decidedByManagerId": purchase.decided_by_manager_id,
+        "decidedByManagerName": purchase.decided_by_manager_name,
+        "decidedAtIso": purchase.decided_at_iso,
         "decisionNote": purchase.decision_note,
     }
 

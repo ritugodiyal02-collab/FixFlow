@@ -69,6 +69,7 @@ export interface ServiceJob {
   slaDeadlineIso: string;
   updatedAtIso: string;
   pendingPurchaseRequestId?: string;
+  hasApprovedParts: boolean;
   confirmedRevisitWindow?: string;
   hasOpenSlaAlert: boolean;
 }

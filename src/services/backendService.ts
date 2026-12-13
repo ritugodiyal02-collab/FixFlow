@@ -24,8 +24,9 @@ import type {
   VisitReport,
 } from '@/src/types/domain';
 
-type BackendServiceJob = Omit<ServiceJob, 'pendingPurchaseRequestId'> & {
+type BackendServiceJob = Omit<ServiceJob, 'pendingPurchaseRequestId' | 'hasApprovedParts'> & {
   pendingPurchaseRequestId: string | null;
+  hasApprovedParts: boolean;
 };
 
 type BackendVisitReport = Omit<
@@ -103,6 +104,7 @@ function mapJob(job: BackendServiceJob): ServiceJob {
   return {
     ...job,
     pendingPurchaseRequestId: job.pendingPurchaseRequestId ?? undefined,
+    hasApprovedParts: job.hasApprovedParts,
   };
 }
 

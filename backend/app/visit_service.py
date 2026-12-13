@@ -698,6 +698,7 @@ def decide_purchase_request(
         new_status = "APPROVED" if action == "APPROVE" else "REJECTED"
 
         # Conditional update prevents a request from being decided twice.
+        timestamp = now_iso()
         result = db.execute(
             update(PurchaseRequest)
             .where(
@@ -707,6 +708,8 @@ def decide_purchase_request(
             .values(
                 status=new_status,
                 decided_by_manager_id=decision.manager_id.strip(),
+                decided_by_manager_name=decision.manager_name.strip(),
+                decided_at_iso=timestamp,
                 decision_note=note or None,
             )
         )

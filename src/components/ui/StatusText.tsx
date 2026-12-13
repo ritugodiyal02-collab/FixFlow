@@ -71,23 +71,30 @@ export function StatusText({
   );
 }
 
-export function getJobStatusTone(status: JobStatus): StatusTone {
-  switch (status) {
+export function getJobStatusTone(job: ServiceJob): StatusTone {
+  switch (job.status) {
     case 'COMPLETED':
       return 'success';
     case 'REVISIT_SCHEDULED':
     case 'IN_PROGRESS':
       return 'info';
     case 'AWAITING_APPROVAL':
-    case 'INCOMPLETE_PART_REQUIRED':
       return 'warning';
+    case 'INCOMPLETE_PART_REQUIRED':
+      return job.hasApprovedParts ? 'success' : 'warning';
     case 'ASSIGNED':
+      return 'neutral';
+    default:
       return 'neutral';
   }
 }
 
-export function JobStatusText({ status, className = '' }: { status: JobStatus; className?: string }) {
-  return <StatusText label={formatJobStatus(status)} tone={getJobStatusTone(status)} className={className} />;
+export function JobStatusText({ job, className = '' }: { job: ServiceJob; className?: string }) {
+  let label = formatJobStatus(job.status);
+  if (job.status === 'INCOMPLETE_PART_REQUIRED' && job.hasApprovedParts) {
+    label = 'Parts ready · Revisit needed';
+  }
+  return <StatusText label={label} tone={getJobStatusTone(job)} className={className} />;
 }
 
 export function PurchaseStatusText({ status }: { status: PurchaseRequestStatus }) {

@@ -201,6 +201,7 @@ export const INITIAL_MOCK_JOBS: ServiceJob[] = [
     slaDeadlineIso: '2026-12-06T12:00:00+05:30',
     updatedAtIso: '2026-12-05T11:18:00+05:30',
     pendingPurchaseRequestId: 'PR-9012',
+    hasApprovedParts: false,
     hasOpenSlaAlert: true,
   },
   {
@@ -235,6 +236,7 @@ export const INITIAL_MOCK_JOBS: ServiceJob[] = [
     scheduledSlot: 'Today, 02:00 PM – 04:00 PM',
     slaDeadlineIso: '2026-12-06T18:00:00+05:30',
     updatedAtIso: '2026-12-05T08:45:00+05:30',
+    hasApprovedParts: false,
     hasOpenSlaAlert: false,
   },
   {
@@ -268,6 +270,7 @@ export const INITIAL_MOCK_JOBS: ServiceJob[] = [
     scheduledSlot: 'Tomorrow, 03:00 PM – 05:00 PM',
     slaDeadlineIso: '2026-12-07T17:00:00+05:30',
     updatedAtIso: '2026-12-05T10:05:00+05:30',
+    hasApprovedParts: true,
     hasOpenSlaAlert: false,
   },
   {
@@ -301,6 +304,7 @@ export const INITIAL_MOCK_JOBS: ServiceJob[] = [
     scheduledSlot: 'Yesterday, 04:00 PM – 05:30 PM',
     slaDeadlineIso: '2026-12-05T17:00:00+05:30',
     updatedAtIso: '2026-12-04T17:22:00+05:30',
+    hasApprovedParts: false,
     hasOpenSlaAlert: false,
   },
   {
@@ -335,6 +339,7 @@ export const INITIAL_MOCK_JOBS: ServiceJob[] = [
     slaDeadlineIso: '2026-12-05T18:30:00+05:30',
     updatedAtIso: '2026-12-05T12:10:00+05:30',
     pendingPurchaseRequestId: 'PR-9013',
+    hasApprovedParts: false,
     hasOpenSlaAlert: true,
   },
   {
@@ -368,6 +373,7 @@ export const INITIAL_MOCK_JOBS: ServiceJob[] = [
     scheduledSlot: 'Today, 01:00 PM – 03:00 PM',
     slaDeadlineIso: '2026-12-06T16:00:00+05:30',
     updatedAtIso: '2026-12-05T13:05:00+05:30',
+    hasApprovedParts: false,
     hasOpenSlaAlert: false,
   },
 ];

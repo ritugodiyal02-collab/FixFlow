@@ -126,6 +126,8 @@ class PurchaseRequest(Base):
     )
 
     decided_by_manager_id: Mapped[str | None] = mapped_column(String)
+    decided_by_manager_name: Mapped[str | None] = mapped_column(String)
+    decided_at_iso: Mapped[str | None] = mapped_column(String)
     decision_note: Mapped[str | None] = mapped_column(Text)
 
 

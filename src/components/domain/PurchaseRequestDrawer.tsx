@@ -185,7 +185,7 @@ export function PurchaseRequestDrawer({
               <h3 className="text-xs font-semibold text-slate-900">
                 Associated service job & technician
               </h3>
-              {jobDetailState.data && <JobStatusText status={jobDetailState.data.job.status} />}
+              {jobDetailState.data && <JobStatusText job={jobDetailState.data.job} />}
             </div>
             <p className="font-medium text-slate-900">{request.jobTitle}</p>
             <dl className="grid grid-cols-2 gap-3 pt-1 text-xs">

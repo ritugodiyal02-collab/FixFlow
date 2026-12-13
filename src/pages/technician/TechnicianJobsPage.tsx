@@ -9,6 +9,7 @@ import { SegmentedControl, type SegmentedOption } from '@/src/components/ui/Segm
 import { EmptyState, ErrorState, FeedbackBanner, LoadingSkeleton } from '@/src/components/ui/StateBlocks';
 import { JobStatusText } from '@/src/components/ui/StatusText';
 import { useAsyncResource } from '@/src/hooks/useAsyncResource';
+import { usePolling } from '@/src/hooks/usePolling';
 import { dataServices } from '@/src/services';
 import type { ServiceJob } from '@/src/types/domain';
 import { formatApplianceCategory, formatCurrentTime, formatPriority } from '@/src/utils/format';
@@ -41,10 +42,18 @@ export function TechnicianJobsPage() {
   const [filter, setFilter] = useState<TechnicianFilter>('all');
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
 
-  const { status, data: jobs, error, reload } = useAsyncResource(
+  const { status, data: jobs, error, reload, softReload, isRefreshing } = useAsyncResource(
     (signal) => dataServices.jobs.listTechnicianJobs(technicianId, { signal }),
     [technicianId],
   );
+
+  // Background polling for job list updates (e.g. manager approvals)
+  usePolling({
+    enabled: status === 'success',
+    intervalMs: 15000,
+    onPoll: softReload,
+    isRefreshing,
+  });
 
   const filterOptions = useMemo<SegmentedOption<TechnicianFilter>[]>(() => {
     const list = jobs ?? [];
@@ -213,7 +222,7 @@ export function TechnicianJobsPage() {
                 </h2>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
-                  <JobStatusText status={job.status} />
+                  <JobStatusText job={job} />
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 font-bold uppercase tracking-tighter">
                     <span className="opacity-30">•</span>
                     <span>{job.customer.locality}</span>

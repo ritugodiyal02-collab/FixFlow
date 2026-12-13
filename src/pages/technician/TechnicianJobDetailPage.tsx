@@ -74,10 +74,13 @@ export function TechnicianJobDetailPage() {
     [jobId],
   );
 
-  // Background polling specifically for manager approval status
+  // Background polling for manager approval status
   usePolling({
-    enabled: status === 'success' && detail?.job.status === 'AWAITING_APPROVAL',
-    intervalMs: 20000,
+    enabled:
+      status === 'success' &&
+      (detail?.job.status === 'AWAITING_APPROVAL' ||
+        detail?.purchaseRequests.some((pr) => pr.status === 'PENDING_APPROVAL')),
+    intervalMs: 8000, // Reduced from 20000 for a more responsive demo feel
     onPoll: softReload,
     isRefreshing,
   });
@@ -272,7 +275,7 @@ export function TechnicianJobDetailPage() {
                 <span aria-hidden="true" className="opacity-30">|</span>
                 <span className="text-emerald-600 font-black">{formatPriority(detail.job.priority)} priority</span>
                 <span aria-hidden="true" className="opacity-30">|</span>
-                <JobStatusText status={detail.job.status} />
+                <JobStatusText job={detail.job} />
               </div>
 
               <div className="flex items-center gap-2 shrink-0">

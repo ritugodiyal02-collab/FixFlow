@@ -24,6 +24,11 @@ VISIT_REPORT_COLUMNS = {
     "confirmation_key": "VARCHAR",
 }
 
+PURCHASE_REQUEST_COLUMNS = {
+    "decided_by_manager_name": "VARCHAR",
+    "decided_at_iso": "VARCHAR",
+}
+
 
 def _column_exists(table: str, column: str) -> bool:
     return column in {
@@ -67,6 +72,13 @@ def migrate_database() -> list[str]:
     else:
         # A fresh database gets all columns from create_all above.
         added.append("visit_reports (created with new columns)")
+
+    if "purchase_requests" in tables:
+        for column, definition in PURCHASE_REQUEST_COLUMNS.items():
+            if _add_column("purchase_requests", column, definition):
+                added.append(f"purchase_requests.{column}")
+    else:
+        added.append("purchase_requests (created with new columns)")
 
     return added
 

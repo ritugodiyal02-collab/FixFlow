@@ -273,14 +273,7 @@ export function VoiceReportingCard({
         </div>
       </div>
 
-      {/* Helper text shown only when voice is not active */}
-      {!isRunning && transcript.length === 0 && (
-         <div className="bg-white/40 rounded-xl border border-white/60 p-4 relative z-10">
-            <p className="text-[11px] text-emerald-800 font-medium leading-relaxed italic">
-               Troubleshoot faults on <span className="font-bold">{applianceSummary}</span>, check depot stock, and log visit reports hands-free.
-            </p>
-         </div>
-      )}
+      {/* Helper text shown only when voice is not active removed as per user request */}
 
       {!isBackendMode && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 font-medium flex gap-3 items-center relative z-10">
