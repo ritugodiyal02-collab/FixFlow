@@ -207,6 +207,8 @@ allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin
 if not allowed_origins:
     allowed_origins = [
         "https://fixflow-7861.ai.studio",
+        "https://ritugodiyal02-fixflow-7861.ai.studio",
+        "https://fixflow-7861-643.ai.studio", # Common variation
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",

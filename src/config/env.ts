@@ -10,14 +10,24 @@ const env = (import.meta as { env?: ImportMetaEnv }).env;
 const rawApiBaseUrl = env?.VITE_API_BASE_URL?.trim() ?? '';
 const rawWsBaseUrl = env?.VITE_WS_BASE_URL?.trim() ?? '';
 const rawDataSourceMode = env?.VITE_DATA_SOURCE?.trim().toLowerCase();
+
+// Smart Discovery: Fallback to the deployed Cloud Run backend if running on ai.studio
+// and no explicit local environment variables are set.
+const isStudioPreview = typeof window !== 'undefined' && window.location.hostname.endsWith('ai.studio');
+const productionBackendUrl = 'https://fixflow-backend-774675654592.asia-southeast1.run.app';
+const productionWsUrl = 'wss://fixflow-backend-774675654592.asia-southeast1.run.app';
+
+const defaultApiFallback = isStudioPreview ? productionBackendUrl : 'http://localhost:8000';
+const defaultWsFallback = isStudioPreview ? productionWsUrl : 'ws://localhost:8000';
+
 const dataSourceMode: 'backend' | 'mock' =
-  rawDataSourceMode === 'backend' ? 'backend' : 'mock';
+  rawDataSourceMode === 'backend' || (isStudioPreview && !rawDataSourceMode) ? 'backend' : 'mock';
 
 export const appConfig = {
   /** Base HTTP URL for the external Python + FastAPI backend. */
-  apiBaseUrl: normalizeBaseUrl(rawApiBaseUrl, 'http://localhost:8000'),
+  apiBaseUrl: normalizeBaseUrl(rawApiBaseUrl, defaultApiFallback),
   /** Base WebSocket URL for Python FastAPI + ADK + Gemini Live sessions. */
-  wsBaseUrl: normalizeBaseUrl(rawWsBaseUrl, 'ws://localhost:8000'),
+  wsBaseUrl: normalizeBaseUrl(rawWsBaseUrl, defaultWsFallback),
   /** Indicates whether explicit backend environment variables were provided. */
   hasExplicitBackendUrl: rawApiBaseUrl.length > 0,
   /** Selects exactly one frontend data service implementation. */

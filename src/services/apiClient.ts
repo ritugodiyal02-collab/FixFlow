@@ -43,7 +43,9 @@ class ApiClient {
   }
 
   public getBaseUrl(): string {
-    return appConfig.apiBaseUrl;
+    const url = appConfig.apiBaseUrl;
+    console.debug(`[FixFlow API] Using Base URL: ${url}`);
+    return url;
   }
 
   public getWebSocketBaseUrl(): string {
