@@ -16,8 +16,8 @@ const rawDataSourceMode = env?.VITE_DATA_SOURCE?.trim().toLowerCase();
 const isProduction = import.meta.env.MODE === 'production';
 const isStudioPreview = typeof window !== 'undefined' && window.location.hostname.includes('ai.studio');
 
-const productionBackendUrl = 'https://fixflow-backend-hmqhsvz5zq-as.a.run.app';
-const productionWsUrl = 'wss://fixflow-backend-hmqhsvz5zq-as.a.run.app';
+const productionBackendUrl = 'https://fixflow-backend-774675654592.asia-southeast1.run.app';
+const productionWsUrl = 'wss://fixflow-backend-774675654592.asia-southeast1.run.app';
 
 const useProductionFallback = isProduction || isStudioPreview;
 const defaultApiFallback = useProductionFallback ? productionBackendUrl : 'http://localhost:8000';
