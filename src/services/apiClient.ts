@@ -44,7 +44,7 @@ class ApiClient {
 
   public getBaseUrl(): string {
     const url = appConfig.apiBaseUrl;
-    console.debug(`[FixFlow API] Using Base URL: ${url}`);
+    console.info(`[FixFlow API] Using Base URL: ${url}`);
     return url;
   }
 
