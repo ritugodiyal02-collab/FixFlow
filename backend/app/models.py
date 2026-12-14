@@ -11,7 +11,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -36,6 +36,16 @@ class Job(Base):
     scheduled_slot: Mapped[str] = mapped_column(String, nullable=False)
     sla_deadline_iso: Mapped[str] = mapped_column(String, nullable=False)
     updated_at_iso: Mapped[str] = mapped_column(String, nullable=False)
+
+    purchase_requests: Mapped[list["PurchaseRequest"]] = relationship(
+        "PurchaseRequest", back_populates="job", cascade="all, delete-orphan"
+    )
+    revisit: Mapped["RevisitSchedule"] = relationship(
+        "RevisitSchedule", back_populates="job", uselist=False, cascade="all, delete-orphan"
+    )
+    visit_reports: Mapped[list["VisitReport"]] = relationship(
+        "VisitReport", back_populates="job", cascade="all, delete-orphan"
+    )
 
 
 class InventoryPart(Base):
@@ -64,6 +74,8 @@ class VisitReport(Base):
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), nullable=False)
     technician_id: Mapped[str] = mapped_column(String, nullable=False)
     technician_name: Mapped[str] = mapped_column(String, nullable=False)
+
+    job: Mapped["Job"] = relationship("Job", back_populates="visit_reports")
 
     visit_date_time_iso: Mapped[str] = mapped_column(String, nullable=False)
     outcome: Mapped[str] = mapped_column(String, nullable=False)
@@ -105,6 +117,14 @@ class PurchaseRequest(Base):
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), nullable=False)
     visit_report_id: Mapped[str] = mapped_column(
         ForeignKey("visit_reports.id"), nullable=False
+    )
+
+    job: Mapped["Job"] = relationship("Job", back_populates="purchase_requests")
+    visit_report: Mapped["VisitReport"] = relationship("VisitReport")
+    inventory_part: Mapped["InventoryPart"] = relationship(
+        "InventoryPart",
+        primaryjoin="foreign(PurchaseRequest.part_id) == remote(InventoryPart.id)",
+        viewonly=True,
     )
 
     part_id: Mapped[str] = mapped_column(String, nullable=False)
@@ -169,6 +189,8 @@ class RevisitSchedule(Base):
     job_id: Mapped[str] = mapped_column(
         ForeignKey("jobs.id"), unique=True, nullable=False
     )
+
+    job: Mapped["Job"] = relationship("Job", back_populates="revisit")
 
     slot_id: Mapped[str | None] = mapped_column(String)
     date_label: Mapped[str] = mapped_column(String, nullable=False)

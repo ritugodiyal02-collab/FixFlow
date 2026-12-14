@@ -1,6 +1,6 @@
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import (
     AuditLog,
@@ -15,25 +15,30 @@ from app.revisit_service import revisit_to_dict
 from app.visit_service import part_is_compatible
 
 
-def job_to_dict(job: Job, db: Session) -> dict:
-    pending_request = db.scalar(
-        select(PurchaseRequest.id).where(
-            PurchaseRequest.job_id == job.id,
-            PurchaseRequest.status == "PENDING_APPROVAL",
-        ).limit(1)
-    )
-    confirmed_revisit = db.scalar(
-        select(RevisitSchedule).where(
-            RevisitSchedule.job_id == job.id,
-            RevisitSchedule.status == "CONFIRMED",
-        ).limit(1)
-    )
-    has_approved_parts = db.scalar(
-        select(func.count(PurchaseRequest.id)).where(
-            PurchaseRequest.job_id == job.id,
-            PurchaseRequest.status == "APPROVED",
-        )
-    ) > 0
+def job_to_dict(job: Job, db: Session | None = None) -> dict:
+    """Serializes a Job model to a dictionary.
+    
+    If relationships (purchase_requests, revisit) are eager-loaded, this
+    function will avoid extra database queries.
+    """
+    # 1. Identify pending purchase request
+    pending_request_id = None
+    for pr in job.purchase_requests:
+        if pr.status == "PENDING_APPROVAL":
+            pending_request_id = pr.id
+            break
+
+    # 2. Identify confirmed revisit
+    confirmed_revisit_window = None
+    if job.revisit and job.revisit.status == "CONFIRMED":
+        confirmed_revisit_window = job.revisit.proposed_window
+
+    # 3. Check for approved parts
+    has_approved_parts = False
+    for pr in job.purchase_requests:
+        if pr.status == "APPROVED":
+            has_approved_parts = True
+            break
 
     result = {
         "id": job.id,
@@ -47,12 +52,12 @@ def job_to_dict(job: Job, db: Session) -> dict:
         "scheduledSlot": job.scheduled_slot,
         "slaDeadlineIso": job.sla_deadline_iso,
         "updatedAtIso": job.updated_at_iso,
-        "pendingPurchaseRequestId": pending_request,
+        "pendingPurchaseRequestId": pending_request_id,
         "hasApprovedParts": has_approved_parts,
         "hasOpenSlaAlert": False,
     }
-    if confirmed_revisit is not None:
-        result["confirmedRevisitWindow"] = confirmed_revisit.proposed_window
+    if confirmed_revisit_window:
+        result["confirmedRevisitWindow"] = confirmed_revisit_window
     return result
 
 
@@ -102,10 +107,15 @@ def visit_report_to_dict(report: VisitReport) -> dict:
 def purchase_request_to_dict(
     purchase: PurchaseRequest,
     job: Job,
-    db: Session,
+    db: Session | None = None,
 ) -> dict:
-    visit = db.get(VisitReport, purchase.visit_report_id)
-    part = db.get(InventoryPart, purchase.part_id)
+    """Serializes a PurchaseRequest model to a dictionary.
+    
+    If relationships (visit_report, inventory_part) are eager-loaded, this
+    function avoids extra database queries.
+    """
+    visit = purchase.visit_report
+    part = purchase.inventory_part
 
     compatible = (
         part_is_compatible(part, job)
@@ -174,7 +184,11 @@ def purchase_request_to_dict(
 
 
 def get_jobs(db: Session, technician_id: str | None = None) -> list[dict]:
-    query = select(Job).order_by(Job.updated_at_iso.desc())
+    query = (
+        select(Job)
+        .options(selectinload(Job.purchase_requests), joinedload(Job.revisit))
+        .order_by(Job.updated_at_iso.desc())
+    )
 
     jobs = db.scalars(query).all()
 
@@ -202,23 +216,28 @@ def get_inventory_parts(
 
 def get_purchase_requests(db: Session) -> list[dict]:
     requests = db.scalars(
-        select(PurchaseRequest).order_by(
-            PurchaseRequest.requested_at.desc()
+        select(PurchaseRequest)
+        .options(
+            joinedload(PurchaseRequest.job),
+            joinedload(PurchaseRequest.visit_report),
+            joinedload(PurchaseRequest.inventory_part),
         )
+        .order_by(PurchaseRequest.requested_at.desc())
     ).all()
 
-    result = []
-
-    for purchase in requests:
-        job = db.get(Job, purchase.job_id)
-        if job:
-            result.append(purchase_request_to_dict(purchase, job, db))
-
-    return result
+    return [
+        purchase_request_to_dict(purchase, purchase.job, db)
+        for purchase in requests
+        if purchase.job
+    ]
 
 
 def get_job_detail(db: Session, job_id: str) -> dict | None:
-    job = db.get(Job, job_id)
+    job = db.scalar(
+        select(Job)
+        .options(selectinload(Job.purchase_requests), joinedload(Job.revisit))
+        .where(Job.id == job_id)
+    )
 
     if not job:
         return None
@@ -231,6 +250,10 @@ def get_job_detail(db: Session, job_id: str) -> dict | None:
 
     requests = db.scalars(
         select(PurchaseRequest)
+        .options(
+            joinedload(PurchaseRequest.visit_report),
+            joinedload(PurchaseRequest.inventory_part),
+        )
         .where(PurchaseRequest.job_id == job_id)
         .order_by(PurchaseRequest.requested_at.desc())
     ).all()
@@ -248,10 +271,6 @@ def get_job_detail(db: Session, job_id: str) -> dict | None:
         .order_by(AuditLog.timestamp.desc())
     ).all()
 
-    revisit = db.scalar(
-        select(RevisitSchedule).where(RevisitSchedule.job_id == job_id)
-    )
-
     return {
         "job": job_to_dict(job, db),
         "visitReports": [
@@ -264,7 +283,7 @@ def get_job_detail(db: Session, job_id: str) -> dict | None:
             purchase_request_to_dict(request, job, db)
             for request in requests
         ],
-        "revisit": revisit_to_dict(revisit) if revisit else None,
+        "revisit": revisit_to_dict(job.revisit) if job.revisit else None,
         "slaAlerts": [],
         "auditTrail": [
             {
